@@ -1462,7 +1462,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         {
             await LabelService.Instance.EnsureLoadedAsync();
             AtProtoHttpResult<IReadOnlyCollection<PostView>> posts =
-                await BlueskySessionService.Instance.Agent.GetPosts([uri], LabelService.Instance.Subscribed);
+                await BlueskySessionService.Instance.Agent.GetPosts(new[] { uri }, LabelService.Instance.Subscribed);
 
             PostView? post = posts.Succeeded ? posts.Result?.FirstOrDefault() : null;
             return post is null ? null : FeedMapper.ToPostItem(post);

@@ -39,7 +39,7 @@
             QuerySubmitted="SearchBox_QuerySubmitted"
             SuggestionChosen="SearchBox_SuggestionChosen"
             TextChanged="SearchBox_TextChanged"
-            TextMemberPath="Text">
+            UpdateTextOnSelect="False">
             <AutoSuggestBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:SearchSuggestion">
                     <StackPanel Orientation="Horizontal" Spacing="10">

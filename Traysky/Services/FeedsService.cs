@@ -139,15 +139,12 @@ public sealed class FeedsService
     private static IReadOnlyList<SavedFeed> PinnedFeedsOf(Preferences preferences)
     {
         if (preferences.SavedFeedsPreferenceV2 is { Count: > 0 } itemsV2)
-            return [.. itemsV2.Where(i => i.Pinned)];
+            return itemsV2.Where(i => i.Pinned).ToArray();
 
         if (preferences.SavedFeedsPreference?.Pinned is { Count: > 0 } legacyPinned)
         {
-            return
-            [
-                .. legacyPinned.Select((uri, i) =>
-                    new SavedFeed(i.ToString(), SavedFeedPreferenceType.Feed, uri.ToString(), pinned: true))
-            ];
+            return legacyPinned.Select((uri, i) =>
+                new SavedFeed(i.ToString(), SavedFeedPreferenceType.Feed, uri.ToString(), pinned: true)).ToArray();
         }
 
         return [];
@@ -237,14 +234,14 @@ public sealed class FeedsService
         if (tag.Length == 0 || IsFollowingTag(tag))
             return;
 
-        SettingsService.FollowedHashtags = [.. SettingsService.FollowedHashtags, tag];
+        SettingsService.FollowedHashtags = SettingsService.FollowedHashtags.Append(tag).ToArray();
         Tabs.Add(TabForTag(tag));
     }
 
     public void UnfollowTag(string tag)
     {
         tag = tag.Trim().TrimStart('#');
-        SettingsService.FollowedHashtags = [.. SettingsService.FollowedHashtags.Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))];
+        SettingsService.FollowedHashtags = SettingsService.FollowedHashtags.Where(t => !string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         string key = FeedTabItem.KeyForTag(tag);
         FeedTabItem? tab = Tabs.FirstOrDefault(t => t.Key == key);
@@ -265,6 +262,6 @@ public sealed class FeedsService
     private void Reset()
     {
         _loaded = false;
-        ReplaceTabs([FollowingFallback]);
+        ReplaceTabs(new[] { FollowingFallback });
     }
 }

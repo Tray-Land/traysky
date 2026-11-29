@@ -5,7 +5,7 @@ using Traysky.ViewModels.Items;
 namespace Traysky.Helpers;
 
 /// <summary>Picks a post card or the "Load more" gap row for an item in the timeline list.</summary>
-public sealed class TimelineRowTemplateSelector : DataTemplateSelector
+public sealed partial class TimelineRowTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? PostTemplate { get; set; }
     public DataTemplate? GapTemplate { get; set; }

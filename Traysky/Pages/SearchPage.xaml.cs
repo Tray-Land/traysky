@@ -158,12 +158,19 @@ public sealed partial class SearchPage : Page
 
     private void SearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
     {
+        if (args.SelectedItem is not SearchSuggestion suggestion)
+            return;
+
         // An account suggestion opens the profile rather than becoming the query.
-        if (args.SelectedItem is SearchSuggestion { Actor: { } actor })
+        if (suggestion.Actor is { } actor)
         {
             sender.Text = string.Empty;
             ViewModel.ClearSuggestions();
             ProfilePage.Open(actor.ProfileKey);
+        }
+        else
+        {
+            sender.Text = suggestion.Text;
         }
     }
 

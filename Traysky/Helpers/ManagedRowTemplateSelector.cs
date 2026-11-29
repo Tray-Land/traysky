@@ -5,7 +5,7 @@ using Traysky.ViewModels.Items;
 namespace Traysky.Helpers;
 
 /// <summary>Picks the person row or the list row on the Blocked &amp; muted screen, whose tabs show either.</summary>
-public sealed class ManagedRowTemplateSelector : DataTemplateSelector
+public sealed partial class ManagedRowTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? ActorTemplate { get; set; }
     public DataTemplate? ListTemplate { get; set; }

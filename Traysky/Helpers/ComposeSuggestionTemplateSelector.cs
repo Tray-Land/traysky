@@ -5,7 +5,7 @@ using Traysky.ViewModels.Items;
 namespace Traysky.Helpers;
 
 /// <summary>Picks the avatar-and-handle row for '@' results or the tag row for '#' results in ComposeBox's RichSuggestBox popup.</summary>
-public sealed class ComposeSuggestionTemplateSelector : DataTemplateSelector
+public sealed partial class ComposeSuggestionTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? MentionTemplate { get; set; }
     public DataTemplate? HashtagTemplate { get; set; }

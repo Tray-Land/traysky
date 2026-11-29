@@ -127,8 +127,8 @@ public sealed partial class PostPageViewModel : ObservableObject
     }
 
     /// <summary>Labels for the sort picker, in <see cref="ThreadSort"/> order.</summary>
-    public IReadOnlyList<string> SortLabels { get; } =
-        [ThreadSortOptions.Label(ThreadSort.Top), ThreadSortOptions.Label(ThreadSort.Oldest), ThreadSortOptions.Label(ThreadSort.Newest)];
+    public IReadOnlyList<string> SortLabels { get; } = Array.AsReadOnly<string>(
+        [ThreadSortOptions.Label(ThreadSort.Top), ThreadSortOptions.Label(ThreadSort.Oldest), ThreadSortOptions.Label(ThreadSort.Newest)]);
 
     public int SortIndex
     {

@@ -5,7 +5,7 @@ using Traysky.ViewModels.Items;
 namespace Traysky.Helpers;
 
 /// <summary>Picks the row for whichever list a profile tab is showing: a post, a feed, a starter pack or a list.</summary>
-public sealed class ProfileRowTemplateSelector : DataTemplateSelector
+public sealed partial class ProfileRowTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? PostTemplate { get; set; }
     public DataTemplate? FeedTemplate { get; set; }

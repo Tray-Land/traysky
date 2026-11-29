@@ -317,8 +317,8 @@ public static class FeedMapper
                     VideoPlaylistUri = video.PlaylistUri,
                     VideoAspectRatio = AspectOf(video.AspectRatio),
                     Images = video.ThumbnailUri is null
-                        ? []
-                        : [new EmbedImage(video.ThumbnailUri, video.ThumbnailUri, video.AltText ?? string.Empty, AspectOf(video.AspectRatio))]
+                        ? Array.Empty<EmbedImage>()
+                        : new[] { new EmbedImage(video.ThumbnailUri, video.ThumbnailUri, video.AltText ?? string.Empty, AspectOf(video.AspectRatio)) }
                 };
 
             case EmbeddedExternalView external when external.External is not null:
@@ -326,7 +326,7 @@ public static class FeedMapper
                     // A link straight to a GIF or picture (bsky.app's GIF picker posts these) is
                     // shown as the image itself, not as a card about it.
                     if (ToExternalImage(external) is EmbedImage gif)
-                        return new EmbedItem { Kind = EmbedKind.Images, Images = [gif] };
+                        return new EmbedItem { Kind = EmbedKind.Images, Images = new[] { gif } };
 
                     // A link that isn't http(s) still shows its card, just without anything to open.
                     BlueskyLinks.TryParseWebUri(external.External.Uri, out Uri? uri);
@@ -443,7 +443,7 @@ public static class FeedMapper
     }
 
     private static IReadOnlyList<EmbedImage> ToGalleryImages(Gallery.View gallery) =>
-        [.. gallery.Items.Select(image => new EmbedImage(image.Thumbnail, image.FullSize, image.AltText, AspectOf(image.AspectRatio)))];
+        gallery.Items.Select(image => new EmbedImage(image.Thumbnail, image.FullSize, image.AltText, AspectOf(image.AspectRatio))).ToArray();
 
     /// <summary>The pictures inside a quoted post, including attachments alongside its own quote.</summary>
     private static IReadOnlyList<EmbedImage> ToQuotedImages(EmbeddedView embed) => embed switch
@@ -451,7 +451,7 @@ public static class FeedMapper
         EmbeddedImagesView images => ToImages(images.Images),
         Gallery.View gallery => ToGalleryImages(gallery),
         EmbeddedRecordWithMediaView recordWithMedia => ToQuotedImages(recordWithMedia.Media),
-        EmbeddedExternalView external when ToExternalImage(external) is EmbedImage gif => [gif],
+        EmbeddedExternalView external when ToExternalImage(external) is EmbedImage gif => new[] { gif },
         _ => []
     };
 

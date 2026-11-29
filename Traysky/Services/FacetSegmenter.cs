@@ -57,7 +57,7 @@ public static class FacetSegmenter
         }
 
         if (ordered.Count == 0)
-            return [new TextSegment(FacetKind.Plain, text, null)];
+            return new[] { new TextSegment(FacetKind.Plain, text, null) };
 
         ordered.Sort((a, b) => a.ByteStart.CompareTo(b.ByteStart));
 

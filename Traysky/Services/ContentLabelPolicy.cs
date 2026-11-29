@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Traysky.Services;
@@ -15,14 +16,14 @@ public enum ComposeContentLabel
 /// <summary>Maps the composer's content-warning choices to the label values Bluesky records. Pure so it can be tested.</summary>
 public static class ContentLabelPolicy
 {
-    public static IReadOnlyList<ComposeContentLabel> Choices { get; } =
+    public static IReadOnlyList<ComposeContentLabel> Choices { get; } = Array.AsReadOnly<ComposeContentLabel>(
     [
         ComposeContentLabel.None,
         ComposeContentLabel.Suggestive,
         ComposeContentLabel.Nudity,
         ComposeContentLabel.Adult,
         ComposeContentLabel.Graphic
-    ];
+    ]);
 
     /// <summary>The self-label value to write, or null for none.</summary>
     public static string? Value(ComposeContentLabel label) => label switch

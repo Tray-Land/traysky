@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 namespace Traysky.Services;
 
 /// <summary>The two kinds of chat notification Bluesky lets you tune.</summary>
@@ -16,11 +19,11 @@ public sealed record ChatPrefRow(ChatPrefType Type, string Label, string Descrip
 /// </summary>
 public static class ChatNotificationPreferencePolicy
 {
-    public static System.Collections.Generic.IReadOnlyList<ChatPrefRow> Rows { get; } =
+    public static IReadOnlyList<ChatPrefRow> Rows { get; } = Array.AsReadOnly<ChatPrefRow>(
     [
         new(ChatPrefType.Chat, "Messages", "New messages in conversations you've accepted."),
         new(ChatPrefType.ChatRequest, "Message requests", "Someone you don't follow starts a conversation with you.")
-    ];
+    ]);
 
     /// <summary>A preference the server did not send reads as Bluesky's default: pushed, from everyone.</summary>
     public const bool DefaultPush = true;

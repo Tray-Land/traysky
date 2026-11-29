@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -28,23 +29,23 @@ public static class ProfileEditPolicy
     public const long MaxImageBytes = 1_000_000;
 
     /// <summary>Avatars are shown small and square-cropped, so shrinking hard costs little.</summary>
-    public static IReadOnlyList<ImageCompressionPolicy.Step> AvatarSteps { get; } =
+    public static IReadOnlyList<ImageCompressionPolicy.Step> AvatarSteps { get; } = Array.AsReadOnly<ImageCompressionPolicy.Step>(
     [
         new(1024, 0.90),
         new(1024, 0.75),
         new(800, 0.65),
         new(640, 0.55),
         new(512, 0.45),
-    ];
+    ]);
 
-    public static IReadOnlyList<ImageCompressionPolicy.Step> BannerSteps { get; } =
+    public static IReadOnlyList<ImageCompressionPolicy.Step> BannerSteps { get; } = Array.AsReadOnly<ImageCompressionPolicy.Step>(
     [
         new(3000, 0.85),
         new(2000, 0.75),
         new(1600, 0.65),
         new(1280, 0.55),
         new(1000, 0.45),
-    ];
+    ]);
 
     public static int GraphemeCount(string? text) =>
         string.IsNullOrEmpty(text) ? 0 : new StringInfo(text).LengthInTextElements;

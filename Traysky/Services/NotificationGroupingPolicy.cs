@@ -104,7 +104,7 @@ public static class NotificationGroupingPolicy
             }
             else
             {
-                groups.Add(new NotificationGroup(n.Kind, [n], n.SubjectUri));
+                groups.Add(new NotificationGroup(n.Kind, new[] { n }, n.SubjectUri));
             }
         }
 

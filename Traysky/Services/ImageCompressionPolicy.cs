@@ -14,21 +14,21 @@ public static class ImageCompressionPolicy
     /// <summary>One attempt: optionally cap the long edge, then encode as JPEG at this quality (0..1).</summary>
     public readonly record struct Step(int? MaxLongEdge, double Quality);
 
-    public static IReadOnlyList<Step> GentleSteps { get; } =
+    public static IReadOnlyList<Step> GentleSteps { get; } = Array.AsReadOnly<Step>(
     [
         new(null, 0.92),
         new(null, 0.85),
         new(null, 0.80),
-    ];
+    ]);
 
-    public static IReadOnlyList<Step> LossySteps { get; } =
+    public static IReadOnlyList<Step> LossySteps { get; } = Array.AsReadOnly<Step>(
     [
         new(2048, 0.80),
         new(2048, 0.65),
         new(1600, 0.60),
         new(1280, 0.50),
         new(1024, 0.40),
-    ];
+    ]);
 
     /// <summary>Animated GIFs would lose their animation when re-encoded, so they are never compressed.</summary>
     public static bool CanCompress(string mimeType) =>

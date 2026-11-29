@@ -13,7 +13,7 @@ namespace Traysky.Services;
 /// look the same. Delete this, like <see cref="OAuthRefreshLoggerProvider"/>, once the SDK returns a
 /// structured refresh result.
 /// </summary>
-public sealed class SessionRefreshLoggerProvider(Action<HttpStatusCode> refreshFailed) : ILoggerProvider
+public sealed partial class SessionRefreshLoggerProvider(Action<HttpStatusCode> refreshFailed) : ILoggerProvider
 {
     /// <summary>idunno's <c>LoggerFactory.CreateLogger&lt;AtProtoAgent&gt;()</c> category.</summary>
     public const string AgentCategory = "idunno.AtProto.AtProtoAgent";

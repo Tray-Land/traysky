@@ -100,7 +100,7 @@
                         QueryIcon="Add"
                         SuggestionChosen="AddBox_SuggestionChosen"
                         TextChanged="AddBox_TextChanged"
-                        TextMemberPath="NameOrHandle"
+                        UpdateTextOnSelect="False"
                         Visibility="{x:Bind ViewModel.CanManage, Mode=OneWay}">
                         <AutoSuggestBox.ItemTemplate>
                             <DataTemplate x:DataType="items:ActorItem">

@@ -4,7 +4,7 @@ using System;
 
 namespace Traysky.Services;
 
-public sealed class OAuthRefreshLoggerProvider(Action<string> refreshFailed) : ILoggerProvider
+public sealed partial class OAuthRefreshLoggerProvider(Action<string> refreshFailed) : ILoggerProvider
 {
     public ILogger CreateLogger(string categoryName) =>
         categoryName == "idunno.AtProto.Authentication.OAuthClient"

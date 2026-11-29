@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Traysky.Services;
@@ -28,7 +29,7 @@ public sealed record NotificationPrefRow(NotificationPrefType Type, string Label
 /// </summary>
 public static class NotificationPreferencePolicy
 {
-    public static IReadOnlyList<NotificationPrefRow> Rows { get; } =
+    public static IReadOnlyList<NotificationPrefRow> Rows { get; } = Array.AsReadOnly<NotificationPrefRow>(
     [
         new(NotificationPrefType.Reply, "Replies", "Someone replies to one of your posts.", true),
         new(NotificationPrefType.Mention, "Mentions", "Someone mentions you in a post.", true),
@@ -41,7 +42,7 @@ public static class NotificationPreferencePolicy
         new(NotificationPrefType.SubscribedPost, "Activity from accounts you follow closely", "An account you turned its bell on for posts or replies.", false),
         new(NotificationPrefType.StarterPackJoined, "Starter pack joins", "Someone joins Bluesky through your starter pack.", false),
         new(NotificationPrefType.Verified, "Verification", "You are verified by a trusted account.", false)
-    ];
+    ]);
 
     public static NotificationPrefRow RowFor(NotificationPrefType type)
     {

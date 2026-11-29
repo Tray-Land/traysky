@@ -75,7 +75,7 @@ public static class SavedFeedsService
 
             List<SavedFeedEntry> next = edit([.. current.Entries]);
             List<Preference> preferences = [.. current.Preferences.Where(p => p is not SavedFeedPreferencesV2)];
-            preferences.Add(new SavedFeedPreferencesV2([.. next.Select(ToSavedFeed), .. current.Unknown]));
+            preferences.Add(new SavedFeedPreferencesV2((SavedFeed[])[.. next.Select(ToSavedFeed), .. current.Unknown]));
 
             var result = await BlueskySessionService.Instance.Agent.PutPreferences(new Preferences(preferences, false));
             if (!result.Succeeded)

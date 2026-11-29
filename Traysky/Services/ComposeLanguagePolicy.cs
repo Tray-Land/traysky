@@ -16,7 +16,7 @@ public static class ComposeLanguagePolicy
 
     public readonly record struct Language(string Code, string Name);
 
-    public static IReadOnlyList<Language> All { get; } =
+    public static IReadOnlyList<Language> All { get; } = Array.AsReadOnly<Language>(
     [
         new("en", "English"),
         new("es", "Spanish"),
@@ -48,7 +48,7 @@ public static class ComposeLanguagePolicy
         new("ja", "Japanese"),
         new("ko", "Korean"),
         new("zh", "Chinese"),
-    ];
+    ]);
 
     public static bool IsKnown(string? code) =>
         code is not null && All.Any(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase));
@@ -69,7 +69,7 @@ public static class ComposeLanguagePolicy
         if (saved.Count > 0)
             return saved;
 
-        return IsKnown(uiLanguageCode) ? [uiLanguageCode!.ToLowerInvariant()] : ["en"];
+        return new[] { IsKnown(uiLanguageCode) ? uiLanguageCode!.ToLowerInvariant() : "en" };
     }
 
     /// <summary>Ticks or unticks <paramref name="code"/>. Ticking a fourth is refused (the list comes back unchanged), and the last one can't be unticked: a post always carries a language.</summary>
@@ -82,7 +82,7 @@ public static class ComposeLanguagePolicy
         if (selected.Contains(lower))
             return selected.Count <= 1 ? selected : selected.Where(c => c != lower).ToList();
 
-        return selected.Count >= MaxLanguages ? selected : [.. selected, lower];
+        return selected.Count >= MaxLanguages ? selected : (string[])[.. selected, lower];
     }
 
     public static bool CanTick(IReadOnlyList<string> selected, string code) =>

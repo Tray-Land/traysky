@@ -58,7 +58,7 @@ public static class PreviewMode
                 AtUri = "at://did:plc:preview1/app.bsky.feed.post/3k000001", Cid = "bafy1", Reference = FakeRef(1),
                 AuthorDid = "did:plc:preview1", AuthorHandle = "joe.bsky.social", AuthorDisplayName = "Joe Finney",
                 Text = t1,
-                Segments = FacetSegmenter.Segment(t1,
+                Segments = FacetSegmenter.Segment(t1, (FacetInput[])
                 [
                     new FacetInput(Utf8Index(t1, "#WinUI"), Utf8Index(t1, "#WinUI") + 6, FacetKind.Tag, "WinUI"),
                     new FacetInput(Utf8Index(t1, "#dotnet"), Utf8Index(t1, "#dotnet") + 7, FacetKind.Tag, "dotnet")
@@ -70,13 +70,13 @@ public static class PreviewMode
             {
                 AtUri = "at://did:plc:preview2/app.bsky.feed.post/3k000002", Cid = "bafy2", Reference = FakeRef(2),
                 AuthorDid = "did:plc:preview2", AuthorHandle = "blowdart.bsky.social", AuthorDisplayName = "Barry Dorrans",
-                AuthorLabels =
+                AuthorLabels = (LabelDisplay[])
                 [
                     new LabelDisplay("sexual", "Sexually suggestive", "Does not include nudity.", LabelSeverity.Alert, "Bluesky Moderation Service", false),
                     new LabelDisplay("dotnet-dev", ".NET developer", "Writes software on the .NET platform.", LabelSeverity.Inform, "Community Labeler", false)
                 ],
                 Text = t2,
-                Segments = FacetSegmenter.Segment(t2,
+                Segments = FacetSegmenter.Segment(t2, (FacetInput[])
                 [
                     new FacetInput(Utf8Index(t2, "https://"), Utf8Index(t2, "https://") + "https://bluesky.idunno.dev/".Length, FacetKind.Link, "https://bluesky.idunno.dev/")
                 ]),
@@ -102,7 +102,7 @@ public static class PreviewMode
                 Embed = new EmbedItem
                 {
                     Kind = EmbedKind.Images,
-                    Images =
+                    Images = (EmbedImage[])
                     [
                         new EmbedImage(new Uri("ms-appx:///Assets/Wide310x150Logo.scale-200.png"), new Uri("ms-appx:///Assets/Wide310x150Logo.scale-200.png"), "Wide logo", 620.0 / 300),
                         new EmbedImage(new Uri("ms-appx:///Assets/Square150x150Logo.scale-200.png"), new Uri("ms-appx:///Assets/Square150x150Logo.scale-200.png"), "Square logo", 1)

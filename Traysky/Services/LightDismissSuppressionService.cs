@@ -11,7 +11,7 @@ namespace Traysky.Services;
 /// direction. Reference-counted so overlapping callers (unlikely today, but cheap to allow)
 /// can't release each other's suppression early.
 /// </summary>
-public static class LightDismissSuppressionService
+public static partial class LightDismissSuppressionService
 {
     private static int _count;
 
@@ -29,7 +29,7 @@ public static class LightDismissSuppressionService
         return new Scope();
     }
 
-    private sealed class Scope : IDisposable
+    private sealed partial class Scope : IDisposable
     {
         private int _released;
 
