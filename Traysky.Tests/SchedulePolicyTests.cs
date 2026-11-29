@@ -2,8 +2,12 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Traysky.Services;
 
 namespace Traysky.Tests;
@@ -303,5 +307,79 @@ public class SchedulePolicyTests
         Assert.IsTrue(back.LinkCard, "drafts saved before link cards were recorded keep their card");
         Assert.AreEqual(0, back.SentCount);
         Assert.IsNull(back.ScheduledAt);
+    }
+
+    [TestMethod]
+    [DataRow((HttpStatusCode)0, true)]
+    [DataRow(HttpStatusCode.RequestTimeout, true)]
+    [DataRow(HttpStatusCode.InternalServerError, true)]
+    [DataRow(HttpStatusCode.BadGateway, true)]
+    [DataRow(HttpStatusCode.ServiceUnavailable, true)]
+    [DataRow(HttpStatusCode.GatewayTimeout, true)]
+    [DataRow(HttpStatusCode.BadRequest, false)]
+    [DataRow(HttpStatusCode.Unauthorized, false)]
+    [DataRow(HttpStatusCode.Forbidden, false)]
+    [DataRow(HttpStatusCode.RequestEntityTooLarge, false)]
+    [DataRow(HttpStatusCode.TooManyRequests, false)]
+    public void MayHavePosted_OnlyWhenTheAnswerLeavesItUnknown(HttpStatusCode status, bool expected)
+    {
+        Assert.AreEqual(expected, SchedulePolicy.MayHavePosted(status));
+    }
+
+    [TestMethod]
+    public void MayHavePosted_WhenTheRequestMayHaveReachedBluesky()
+    {
+        Assert.IsTrue(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.ResponseEnded, "dropped")), "the answer was lost");
+        Assert.IsTrue(SchedulePolicy.MayHavePosted(new HttpRequestException("unknown")));
+        Assert.IsTrue(SchedulePolicy.MayHavePosted(new TaskCanceledException()), "HttpClient's timeout");
+        Assert.IsTrue(SchedulePolicy.MayHavePosted(new IOException()));
+    }
+
+    [TestMethod]
+    public void MayHavePosted_NotWhenItNeverLeftThePc()
+    {
+        Assert.IsFalse(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.")));
+        Assert.IsFalse(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.ConnectionError, "refused")));
+        Assert.IsFalse(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.SecureConnectionError, "TLS")));
+        Assert.IsFalse(SchedulePolicy.MayHavePosted(new InvalidOperationException()), "an expired session is caught before sending");
+    }
+
+    [TestMethod]
+    public void UnconfirmedText_SaysWhichPostAndToCheck()
+    {
+        StringAssert.Contains(SchedulePolicy.UnconfirmedText(0, 1), "Check your profile");
+        StringAssert.Contains(SchedulePolicy.UnconfirmedText(1, 3), "post 2 of 3");
+        StringAssert.Contains(SchedulePolicy.ProgressNotSavedText(2, 3), "2 of 3 posted");
+    }
+
+    [TestMethod]
+    public void CarryProgress_KeepsPostsThatWentUpWhenTheCopyOnDiskIsBehind()
+    {
+        SavedThread posted = Scheduled(TimeSpan.Zero);
+        SchedulePolicy.RecordSent(posted, 1, "at://did:plc:a/app.bsky.feed.post/2", "bafy2");
+        posted.BlueskyDraftId = null;
+
+        SavedThread onDisk = Scheduled(TimeSpan.Zero);
+        onDisk.BlueskyDraftId = "3ldraft";
+
+        SchedulePolicy.CarryProgress(posted, onDisk);
+
+        Assert.AreEqual(2, onDisk.SentCount);
+        Assert.AreEqual(posted.LastSentUri, onDisk.LastSentUri);
+        Assert.AreEqual("bafy2", onDisk.LastSentCid);
+        Assert.IsNull(onDisk.BlueskyDraftId, "the mirror draft was dropped once the root went up");
+    }
+
+    [TestMethod]
+    public void CarryProgress_NeverStepsBack()
+    {
+        SavedThread stale = Scheduled(TimeSpan.Zero);
+        SavedThread onDisk = Scheduled(TimeSpan.Zero);
+        SchedulePolicy.RecordSent(onDisk, 2, "at://did:plc:a/app.bsky.feed.post/3", "bafy3");
+
+        SchedulePolicy.CarryProgress(stale, onDisk);
+
+        Assert.AreEqual(3, onDisk.SentCount);
+        Assert.AreEqual("bafy3", onDisk.LastSentCid);
     }
 }

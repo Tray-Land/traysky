@@ -731,6 +731,11 @@ public partial class App : Application
                 _trayIcon = null;
             }
 
+            // Rotated tokens an earlier save couldn't write are only in memory, and the refresh
+            // token they replaced is spent: one more bounded try before the process goes.
+            if (_servicesStarted && SessionStore.HasUnsavedSession && !SessionStore.FlushAsync().Wait(TimeSpan.FromSeconds(5)))
+                LogService.Warn("App", "Gave up writing the unsaved session on exit");
+
             if (_servicesStarted)
                 BlueskySessionService.Instance.Agent.Dispose();
 

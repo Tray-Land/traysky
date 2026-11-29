@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 
 namespace Traysky.Services;
 
@@ -211,6 +214,51 @@ public static class SchedulePolicy
         thread.LastSentUri = uri;
         thread.LastSentCid = cid;
     }
+
+    /// <summary>
+    /// Copies what is already on Bluesky from <paramref name="from"/> onto <paramref name="to"/>, a fresh
+    /// copy of the same thread read from disk, so recording a failure never forgets a post that went up
+    /// and a retry never posts it again.
+    /// </summary>
+    public static void CarryProgress(SavedThread from, SavedThread to)
+    {
+        if (from.SentCount <= to.SentCount)
+            return;
+
+        to.SentCount = from.SentCount;
+        to.LastSentUri = from.LastSentUri;
+        to.LastSentCid = from.LastSentCid;
+        to.BlueskyDraftId = from.BlueskyDraftId;
+    }
+
+    /// <summary>
+    /// Whether a post that failed with <paramref name="status"/> may have gone up anyway, so trying again
+    /// on its own could post it twice. A 4xx answer, rate limiting and an expired token included, means
+    /// Bluesky turned it down; no answer (0), a timeout or a server error leaves it unknown.
+    /// </summary>
+    public static bool MayHavePosted(HttpStatusCode status) =>
+        status == 0 || status == HttpStatusCode.RequestTimeout || (int)status >= 500;
+
+    /// <summary>
+    /// Whether a post whose create threw <paramref name="exception"/> may have gone up anyway: the request
+    /// may have reached Bluesky and the answer was lost (a dropped connection, a timeout). One that never
+    /// left the PC (no DNS, no connection, an expired session caught before sending) is safe to try again.
+    /// </summary>
+    public static bool MayHavePosted(Exception exception) => exception switch
+    {
+        HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError } => false,
+        HttpRequestException or OperationCanceledException or IOException => true,
+        _ => false
+    };
+
+    /// <summary>Why a thread waits for the user when post <paramref name="index"/> may or may not have gone up.</summary>
+    public static string UnconfirmedText(int index, int count) => count <= 1
+        ? "Couldn't confirm it was posted. Check your profile before posting it again."
+        : $"Couldn't confirm post {index + 1} of {count} went up. Check your profile before posting the rest.";
+
+    /// <summary>Why a thread waits for the user when posts went up but the record of them couldn't be saved on this PC.</summary>
+    public static string ProgressNotSavedText(int sent, int count) =>
+        $"{sent} of {count} posted, but Traysky couldn't save that on this PC. Check your profile before posting the rest.";
 
     /// <summary>How long Bluesky lets a browser (OAuth) sign-in last before it has to be done again.</summary>
     public static readonly TimeSpan BrowserSessionLimit = TimeSpan.FromDays(14);

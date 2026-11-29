@@ -54,6 +54,8 @@
     <Compile Include="..\Traysky\Services\OAuthCallbackPolicy.cs" Link="Services\OAuthCallbackPolicy.cs" />
     <Compile Include="..\Traysky\Services\OAuthRefreshFailurePolicy.cs" Link="Services\OAuthRefreshFailurePolicy.cs" />
     <Compile Include="..\Traysky\Services\OAuthRefreshLoggerProvider.cs" Link="Services\OAuthRefreshLoggerProvider.cs" />
+    <Compile Include="..\Traysky\Services\SessionRefreshPolicy.cs" Link="Services\SessionRefreshPolicy.cs" />
+    <Compile Include="..\Traysky\Services\SessionRefreshLoggerProvider.cs" Link="Services\SessionRefreshLoggerProvider.cs" />
     <Compile Include="..\Traysky\Services\ShareTargetPolicy.cs" Link="Services\ShareTargetPolicy.cs" />
     <Compile Include="..\Traysky\Services\DeepLinkPolicy.cs" Link="Services\DeepLinkPolicy.cs" />
     <Compile Include="..\Traysky\Services\ExternalMediaPolicy.cs" Link="Services\ExternalMediaPolicy.cs" />

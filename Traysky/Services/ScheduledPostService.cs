@@ -31,7 +31,9 @@ namespace Traysky.Services;
 /// <para>
 /// A thread more than <see cref="SchedulePolicy.LateGrace"/> late, or out of tries, is never posted
 /// unasked: it is announced (a toast, and a bar on the compose page) and waits in Drafts for Post now
-/// or editing. Progress is saved after every post, so a retry or a crash never posts one twice.
+/// or editing. Progress is saved after every post, so a retry or a crash never posts one twice. A post
+/// whose outcome is unknown (no answer, a server error) is not retried either: it may already be up, so
+/// the thread waits for the user to check.
 /// </para>
 /// </summary>
 public sealed partial class ScheduledPostService : ObservableObject
@@ -263,12 +265,33 @@ public sealed partial class ScheduledPostService : ObservableObject
     private static async Task RecordFailureAsync(SavedThread thread, string error, bool keepTrying)
     {
         SavedThread record = await SavedThreadStore.FindAsync(thread.Id) ?? thread;
+
+        // The copy on disk may be behind, if saving progress after a post failed.
+        SchedulePolicy.CarryProgress(thread, record);
         SchedulePolicy.RecordFailure(record, DateTimeOffset.UtcNow, error);
         if (!keepTrying)
             record.Attempts = SchedulePolicy.MaxAttempts;
 
         await SavedThreadStore.SaveDetailsAsync(record);
         LogService.Warn("Schedule", $"Scheduled thread {thread.Id} not posted (try {record.Attempts}): {error}");
+    }
+
+    /// <summary>Saves how far a thread has got, trying a few times: a lost count posts the same post again.</summary>
+    private static async Task<bool> SaveProgressAsync(SavedThread thread)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            if (await SavedThreadStore.SaveDetailsAsync(thread))
+                return true;
+
+            if (attempt == 2)
+            {
+                LogService.Error("Schedule", $"Couldn't save the progress of scheduled thread {thread.Id} after {thread.SentCount} posts");
+                return false;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(500 * (attempt + 1)));
+        }
     }
 
     private static async Task<(PublishResult Result, string? Error, bool KeepTrying)> TryPublishAsync(SavedThread thread)
@@ -345,13 +368,32 @@ public sealed partial class ScheduledPostService : ObservableObject
                 card = await PostPublisher.TryLinkCardAsync(agent, post.Text, timeout.Token);
             }
 
-            AtProtoHttpResult<CreateRecordResult> result = await PostPublisher.PostAsync(
+            // Building can fail (looking up the reply's root, say) without anything being posted, so
+            // that stays an ordinary failure to try again.
+            PostBuilder builder = await PostPublisher.BuildAsync(
                 agent, post.Text, langs, SavedThreadPolicy.LabelOf(post), postMedia, card, parent, quote);
+
+            // Creating the record is the one step that must not be replayed blind: with no answer, or
+            // a server error, it may be on Bluesky already, and trying again would post it twice.
+            // Anything thrown before the request left (an expired session, no connection) goes to
+            // PublishAsync's catch and is tried again as before.
+            AtProtoHttpResult<CreateRecordResult> result;
+            try
+            {
+                result = await agent.Post(builder);
+            }
+            catch (Exception ex) when (SchedulePolicy.MayHavePosted(ex))
+            {
+                LogService.Warn("Schedule", $"Scheduled post {i + 1}/{thread.Posts.Count} got no answer: {ex.GetType().Name}: {ex.Message}");
+                return (PublishResult.Failed, SchedulePolicy.UnconfirmedText(i, thread.Posts.Count), false);
+            }
 
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Schedule", $"Scheduled post {i + 1}/{thread.Posts.Count} failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error} {result.AtErrorDetail?.Message}");
-                return (PublishResult.Failed, PostPublisher.FailureText(result.StatusCode, result.AtErrorDetail?.Message), true);
+                return SchedulePolicy.MayHavePosted(result.StatusCode)
+                    ? (PublishResult.Failed, SchedulePolicy.UnconfirmedText(i, thread.Posts.Count), false)
+                    : (PublishResult.Failed, PostPublisher.FailureText(result.StatusCode, result.AtErrorDetail?.Message), true);
             }
 
             // Saved before anything else, so neither a retry nor a crash from here posts this one again.
@@ -359,7 +401,12 @@ public sealed partial class ScheduledPostService : ObservableObject
             SchedulePolicy.RecordSent(thread, i, result.Result.Uri.ToString(), result.Result.Cid.ToString());
             if (isRoot)
                 thread.BlueskyDraftId = null;
-            await SavedThreadStore.SaveDetailsAsync(thread);
+
+            // If that record can't be written, a later retry would start from the old count and post
+            // this one again, so stop and leave the rest to the user. After the last post there is
+            // nothing left to repeat.
+            if (!await SaveProgressAsync(thread) && i < thread.Posts.Count - 1)
+                return (PublishResult.Failed, SchedulePolicy.ProgressNotSavedText(thread.SentCount, thread.Posts.Count), false);
 
             if (isRoot)
             {

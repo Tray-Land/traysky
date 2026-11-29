@@ -47,13 +47,58 @@ public sealed partial class BlueskySessionService : ObservableObject
     /// <summary>How long a browser sign-in waits for the redirect before giving up.</summary>
     private static readonly TimeSpan BrowserLoginTimeout = TimeSpan.FromMinutes(10);
 
+    /// <summary>How soon a saved session Bluesky couldn't be reached to refresh is tried again, however many callers ask.</summary>
+    private static readonly TimeSpan PendingRestoreCooldown = TimeSpan.FromSeconds(15);
+
     /// <summary>Set while a login/restore is in flight so the agent's events do not double-fire UI updates.</summary>
     private int _transitioning;
 
     /// <summary>The browser sign-in waiting for its redirect, if any. Only one at a time.</summary>
     private PendingBrowserLogin? _pendingBrowserLogin;
 
+    // ---- Guarded by _sessionGate --------------------------------------------------------
+
+    /// <summary>
+    /// Whether credentials the agent reports may be saved: from the start of a sign-in or restore
+    /// until sign-out or a refused session. A refresh that finishes after sign-out must not write
+    /// the account back to disk.
+    /// </summary>
+    private bool _acceptingCredentials;
+
+    /// <summary>The saved session being refreshed right now, so its account is checked before anything is saved.</summary>
+    private PersistedSession? _restoring;
+
+    /// <summary>What idunno said about the refresh of <see cref="_restoring"/>, when it failed.</summary>
+    private RefreshFailure _restoreFailure;
+
+    /// <summary>
+    /// A saved session Bluesky couldn't be reached to refresh at launch. The account shows as signed in
+    /// and <see cref="EnsureAuthenticatedAsync"/> tries it again, rather than deleting it over a network blip.
+    /// </summary>
+    private PersistedSession? _pendingRestore;
+
+    private DateTimeOffset _pendingRestoreRetryAfterUtc;
+
+    // -------------------------------------------------------------------------------------
+
+    /// <summary>Cancelled by sign-out, so a refresh still in flight gives up instead of outliving the session.</summary>
+    private CancellationTokenSource _sessionCancel = new();
+
+    /// <summary>1 once the user has been told a session couldn't be saved; reset by the next save that works.</summary>
+    private int _notSavedReported;
+
     private sealed record PendingBrowserLogin(OAuthClient Client, string? State, TaskCompletionSource<Uri> Callback);
+
+    private enum RestoreOutcome
+    {
+        Restored,
+
+        /// <summary>No answer from Bluesky (offline, a timeout, a server error): keep the saved session.</summary>
+        Unreachable,
+
+        /// <summary>The server refused it, or it came back as another account: the saved session is useless.</summary>
+        Refused
+    }
 
     private BlueskySessionService()
     {
@@ -64,7 +109,11 @@ public sealed partial class BlueskySessionService : ObservableObject
 
         _agent = new BlueskyAgent(new BlueskyAgentOptions
         {
-            LoggerFactory = new LoggerFactory(new[] { new OAuthRefreshLoggerProvider(OnOAuthRefreshFailed) }),
+            LoggerFactory = new LoggerFactory(new ILoggerProvider[]
+            {
+                new OAuthRefreshLoggerProvider(OnOAuthRefreshFailed),
+                new SessionRefreshLoggerProvider(OnSessionRefreshFailed)
+            }),
             HttpClientOptions = new HttpClientOptions
             {
                 HttpUserAgent = $"Traysky/{version} (+https://github.com/Tray-Land/traysky)",
@@ -92,9 +141,15 @@ public sealed partial class BlueskySessionService : ObservableObject
 
     public string? SignInError { get; private set; }
 
-    public string AuthenticationError => IsSignedIn && _agent.Credentials is not null
+    public string AuthenticationError => IsSignedIn && (_agent.Credentials is not null || HasPendingRestore)
         ? "Couldn't renew your session. Check your connection and try again."
         : "Your session expired. Sign in again.";
+
+    /// <summary>
+    /// True while signed in on a saved session that couldn't be refreshed because Bluesky was
+    /// unreachable. It is tried again by the next <see cref="EnsureAuthenticatedAsync"/>.
+    /// </summary>
+    public bool HasPendingRestore => Volatile.Read(ref _pendingRestore) is not null;
 
     [ObservableProperty]
     public partial bool IsSignedIn { get; private set; }
@@ -122,8 +177,10 @@ public sealed partial class BlueskySessionService : ObservableObject
     public event EventHandler? SignedOut;
 
     /// <summary>
-    /// Restores the previous session from the encrypted refresh token, if there is one.
-    /// Returns false (and clears the store) when the token no longer works.
+    /// Restores the previous session from the encrypted refresh token, if there is one. Returns
+    /// true when signed in, including when Bluesky couldn't be reached: then the saved session is
+    /// kept and <see cref="EnsureAuthenticatedAsync"/> tries it again. Returns false, and clears the
+    /// store, only when the server refused the token or it turned out to be another account.
     /// </summary>
     public async Task<bool> TryRestoreAsync(CancellationToken cancellationToken = default)
     {
@@ -145,38 +202,45 @@ public sealed partial class BlueskySessionService : ObservableObject
 
         IsRestoring = true;
         Interlocked.Exchange(ref _transitioning, 1);
+        lock (_sessionGate)
+            _acceptingCredentials = true;
 
         try
         {
-            if (!Enum.TryParse(saved.AuthenticationType, out AuthenticationType authType))
-                authType = AuthenticationType.UsernamePassword;
-
-            AtProtoCredential credential = AtProtoCredential.Create(
-                service: new Uri(saved.Service),
-                authenticationType: authType,
-                refreshToken: saved.RefreshToken,
-                dPoPProofKey: saved.DPoPProofKey,
-                dPoPNonce: saved.DPoPNonce);
-
-            bool ok = await _agent.RefreshCredentials(credential, cancellationToken).ConfigureAwait(false);
-
-            if (!ok)
+            switch (await RefreshSavedSessionAsync(saved, cancellationToken).ConfigureAwait(false))
             {
-                LogService.Warn("Session", "Saved session could not be refreshed; clearing it");
-                await SessionStore.Clear().ConfigureAwait(false);
-                await OnUiAsync(() => ApplySignedOut()).ConfigureAwait(false);
-                return false;
-            }
+                case RestoreOutcome.Restored:
+                    // The handle we saved is good enough to render the tray tooltip immediately; the
+                    // profile fetch fills in the rest.
+                    await OnUiAsync(() => ApplySignedIn(saved.Handle, saved.Did)).ConfigureAwait(false);
+                    await LoadProfileAsync(cancellationToken).ConfigureAwait(false);
+                    return true;
 
-            // The handle we saved is good enough to render the tray tooltip immediately; the
-            // profile fetch fills in the rest.
-            await OnUiAsync(() => ApplySignedIn(saved.Handle)).ConfigureAwait(false);
-            await LoadProfileAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+                case RestoreOutcome.Unreachable:
+                    // Starting with Windows often beats the network. Show the saved account as
+                    // reconnecting; the poller and the flyout try it again once the network is back.
+                    LogService.Warn("Session", "Couldn't reach Bluesky to refresh the saved session; keeping it to try again");
+                    lock (_sessionGate)
+                    {
+                        _pendingRestore = saved;
+                        _pendingRestoreRetryAfterUtc = DateTimeOffset.MinValue;
+                    }
+                    await OnUiAsync(() => ApplySignedIn(saved.Handle, saved.Did)).ConfigureAwait(false);
+                    return true;
+
+                default:
+                    LogService.Warn("Session", "Saved session was refused; clearing it");
+                    await DiscardSavedSessionAsync().ConfigureAwait(false);
+                    return false;
+            }
         }
         catch (Exception ex)
         {
+            // Neither the network nor a refusal. The saved session stays on disk, so the next
+            // launch tries it again.
             LogService.Error("Session", "Restore failed", ex);
+            lock (_sessionGate)
+                _acceptingCredentials = false;
             await OnUiAsync(() => ApplySignedOut()).ConfigureAwait(false);
             return false;
         }
@@ -202,6 +266,9 @@ public sealed partial class BlueskySessionService : ObservableObject
             return (LoginOutcome.Failed, "Enter your handle and an app password.");
 
         Interlocked.Exchange(ref _transitioning, 1);
+        lock (_sessionGate)
+            _acceptingCredentials = true;
+
         try
         {
             AtProtoHttpResult<bool> result = await _agent.Login(
@@ -212,6 +279,9 @@ public sealed partial class BlueskySessionService : ObservableObject
 
             if (result.Succeeded)
             {
+                lock (_sessionGate)
+                    _pendingRestore = null;
+
                 LogService.Info("Session", $"Signed in as {identifier}");
                 await OnUiAsync(() => ApplySignedIn(identifier)).ConfigureAwait(false);
                 await LoadProfileAsync(cancellationToken).ConfigureAwait(false);
@@ -242,6 +312,7 @@ public sealed partial class BlueskySessionService : ObservableObject
         }
         finally
         {
+            StopAcceptingWithoutSession();
             Interlocked.Exchange(ref _transitioning, 0);
         }
     }
@@ -316,6 +387,9 @@ public sealed partial class BlueskySessionService : ObservableObject
         }
 
         Interlocked.Exchange(ref _transitioning, 1);
+        lock (_sessionGate)
+            _acceptingCredentials = true;
+
         try
         {
             // Exchanges the code for DPoP-bound tokens and logs the agent in; the Authenticated
@@ -325,6 +399,9 @@ public sealed partial class BlueskySessionService : ObservableObject
                 LogService.Warn("Session", "Browser sign-in response was rejected");
                 return (LoginOutcome.Failed, "Bluesky didn't accept the sign-in. Try again.");
             }
+
+            lock (_sessionGate)
+                _pendingRestore = null;
 
             LogService.Info("Session", $"Signed in as {identifier} (OAuth)");
             await OnUiAsync(() => ApplySignedIn(identifier)).ConfigureAwait(false);
@@ -338,6 +415,7 @@ public sealed partial class BlueskySessionService : ObservableObject
         }
         finally
         {
+            StopAcceptingWithoutSession();
             Interlocked.Exchange(ref _transitioning, 0);
         }
     }
@@ -374,10 +452,27 @@ public sealed partial class BlueskySessionService : ObservableObject
     public async Task LogoutAsync()
     {
         Interlocked.Exchange(ref _transitioning, 1);
+        lock (_sessionGate)
+        {
+            // From here nothing the agent reports is saved, so a refresh still in flight can't
+            // write the account back.
+            _acceptingCredentials = false;
+            _pendingRestore = null;
+        }
+
         try
         {
+            Interlocked.Exchange(ref _sessionCancel, new CancellationTokenSource()).Cancel();
             await SessionStore.Clear().ConfigureAwait(false);
-            if (_agent.IsAuthenticated)
+
+            // Let a refresh that was already running finish (it was just cancelled), so whatever it
+            // put in the agent is signed out below instead of being left to refresh itself later.
+            await _refreshGate.WaitAsync().ConfigureAwait(false);
+            _refreshGate.Release();
+
+            // Credentials rather than IsAuthenticated: behind an expired access token is a live
+            // refresh token, which the agent would otherwise go on refreshing after sign-out.
+            if (_agent.Credentials is not null)
                 await _agent.Logout().ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -386,6 +481,13 @@ public sealed partial class BlueskySessionService : ObservableObject
         }
         finally
         {
+            // A logout that failed part way (offline, say) still leaves nothing behind to refresh.
+            lock (_sessionGate)
+            {
+                if (_agent.Credentials is not null)
+                    _agent.Credentials = null;
+            }
+
             // Again, in case a background refresh saved new tokens while the agent was still
             // signed in, between the first clear and the logout finishing.
             await SessionStore.Clear().ConfigureAwait(false);
@@ -403,9 +505,10 @@ public sealed partial class BlueskySessionService : ObservableObject
     /// Makes sure the agent holds an unexpired access token, refreshing it if not. The agent
     /// treats an expired token as "not authenticated" and throws <see cref="AuthenticationRequiredException"/>
     /// from authenticated calls. This also retries after a transient refresh failure, such as
-    /// DNS not being back yet right after the machine wakes. Returns false when
+    /// DNS not being back yet right after the machine wakes, and tries again a saved session
+    /// that couldn't be refreshed at launch (<see cref="HasPendingRestore"/>). Returns false when
     /// the token could not be refreshed; a rejected refresh token signs out via
-    /// <see cref="OnTokenRefreshFailed"/>.
+    /// <see cref="OnTokenRefreshFailed"/> or <see cref="DiscardSavedSessionAsync"/>.
     /// </summary>
     public async Task<bool> EnsureAuthenticatedAsync(CancellationToken cancellationToken = default)
     {
@@ -418,21 +521,45 @@ public sealed partial class BlueskySessionService : ObservableObject
         if (_agent.IsAuthenticated)
             return true;
 
-        if (string.IsNullOrEmpty(_agent.Credentials?.RefreshToken))
+        if (!HasPendingRestore && string.IsNullOrEmpty(_agent.Credentials?.RefreshToken))
             return false;
 
-        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Sign-out cancels this, so a refresh in flight gives up rather than outliving the session.
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken, Volatile.Read(ref _sessionCancel).Token);
+
+        try
+        {
+            await _refreshGate.WaitAsync(linked.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
         try
         {
             // Another caller may have refreshed while this one waited.
-            if (!IsSignedIn || _agent.Credentials is null)
+            if (!IsSignedIn)
                 return false;
 
             if (_agent.IsAuthenticated)
                 return true;
 
+            if (HasPendingRestore)
+            {
+                // Only online, and at most every PendingRestoreCooldown however many callers queued here.
+                if (!NetworkStatusService.IsInternetAvailable() || TakePendingRestore() is not { } saved)
+                    return false;
+
+                return await RetryPendingRestoreAsync(saved, linked.Token).ConfigureAwait(false);
+            }
+
+            if (_agent.Credentials is null)
+                return false;
+
             LogService.Info("Session", "Access token expired; refreshing");
-            bool ok = await _agent.RefreshCredentials(cancellationToken).ConfigureAwait(false);
+            bool ok = await _agent.RefreshCredentials(linked.Token).ConfigureAwait(false);
             if (!ok)
                 LogService.Warn("Session", "Access token could not be refreshed");
             return ok;
@@ -450,6 +577,155 @@ public sealed partial class BlueskySessionService : ObservableObject
 
     /// <summary>Re-reads the signed-in account's name and avatar, after the profile editor changed them.</summary>
     public Task RefreshProfileAsync() => LoadProfileAsync(CancellationToken.None);
+
+    /// <summary>
+    /// Exchanges the saved refresh token for a live session in the agent. Touches neither the UI
+    /// nor the store; the caller decides what each outcome means. A failure that is neither the
+    /// network nor a refusal is thrown.
+    /// </summary>
+    private async Task<RestoreOutcome> RefreshSavedSessionAsync(PersistedSession saved, CancellationToken cancellationToken)
+    {
+        if (!Enum.TryParse(saved.AuthenticationType, out AuthenticationType authType))
+            authType = AuthenticationType.UsernamePassword;
+
+        AtProtoCredential credential = AtProtoCredential.Create(
+            service: new Uri(saved.Service),
+            authenticationType: authType,
+            refreshToken: saved.RefreshToken,
+            dPoPProofKey: saved.DPoPProofKey,
+            dPoPNonce: saved.DPoPNonce);
+
+        // A refresh-only credential carries no DID, so idunno can't check the session it comes back
+        // with is the saved account. Persist checks it against _restoring before anything is saved,
+        // and this checks it again before the session is used.
+        lock (_sessionGate)
+        {
+            _restoring = saved;
+            _restoreFailure = RefreshFailure.Transient;
+        }
+
+        try
+        {
+            bool ok = await _agent.RefreshCredentials(credential, cancellationToken).ConfigureAwait(false);
+
+            if (ok)
+            {
+                bool sameAccount;
+                lock (_sessionGate)
+                {
+                    sameAccount = SessionRefreshPolicy.IsSavedAccount(saved.Did, _agent.Credentials?.Did?.ToString());
+
+                    // The saved refresh token is spent either way, so the session that came back is not
+                    // kept for the wrong account and the saved copy is no use any more.
+                    if (!sameAccount)
+                        _agent.Credentials = null;
+                }
+
+                if (sameAccount)
+                    return RestoreOutcome.Restored;
+
+                LogService.Error("Session", "The saved session came back as a different account; discarding it");
+                return RestoreOutcome.Refused;
+            }
+
+            // idunno returns false both when the token was refused and when the server failed; the
+            // loggers tell them apart. Without a refusal it is treated as worth trying again.
+            RefreshFailure failure;
+            lock (_sessionGate)
+                failure = _restoreFailure;
+
+            return failure == RefreshFailure.Rejected ? RestoreOutcome.Refused : RestoreOutcome.Unreachable;
+        }
+        catch (Microsoft.IdentityModel.Tokens.SecurityTokenValidationException ex)
+        {
+            // The token was exchanged before the new one failed validation, so it is spent.
+            LogService.Warn("Session", $"Refreshed session failed validation: {ex.Message}");
+            return RestoreOutcome.Refused;
+        }
+        catch (Exception ex) when (SessionRefreshPolicy.IsTransient(ex, cancellationToken.IsCancellationRequested))
+        {
+            LogService.Warn("Session", $"Saved session refresh got no answer: {ex.GetType().Name}: {ex.Message}");
+            return RestoreOutcome.Unreachable;
+        }
+        finally
+        {
+            lock (_sessionGate)
+                _restoring = null;
+        }
+    }
+
+    /// <summary>The saved session to try again now, or null while there is none or it was tried too recently.</summary>
+    private PersistedSession? TakePendingRestore()
+    {
+        lock (_sessionGate)
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            if (_pendingRestore is not { } saved || now < _pendingRestoreRetryAfterUtc)
+                return null;
+
+            _pendingRestoreRetryAfterUtc = now + PendingRestoreCooldown;
+            return saved;
+        }
+    }
+
+    /// <summary>Tries a saved session that couldn't be refreshed at launch again. Holds <see cref="_refreshGate"/>.</summary>
+    private async Task<bool> RetryPendingRestoreAsync(PersistedSession saved, CancellationToken cancellationToken)
+    {
+        LogService.Info("Session", "Trying the saved session again");
+
+        switch (await RefreshSavedSessionAsync(saved, cancellationToken).ConfigureAwait(false))
+        {
+            case RestoreOutcome.Restored:
+                lock (_sessionGate)
+                {
+                    // Signed out while it was in flight: LogoutAsync waits for this and then signs out
+                    // whatever it put in the agent.
+                    if (!ReferenceEquals(_pendingRestore, saved))
+                        return false;
+
+                    _pendingRestore = null;
+                }
+
+                LogService.Info("Session", "Saved session restored");
+                await LoadProfileAsync(cancellationToken).ConfigureAwait(false);
+                return true;
+
+            case RestoreOutcome.Unreachable:
+                return false;
+
+            default:
+                LogService.Warn("Session", "Saved session was refused; signing out");
+                await DiscardSavedSessionAsync().ConfigureAwait(false);
+                return false;
+        }
+    }
+
+    /// <summary>Ends a saved session that was refused: forgets it, clears the store and shows the sign-in page saying why.</summary>
+    private async Task DiscardSavedSessionAsync()
+    {
+        lock (_sessionGate)
+        {
+            _pendingRestore = null;
+            _acceptingCredentials = false;
+        }
+
+        await SessionStore.Clear().ConfigureAwait(false);
+        await OnUiAsync(() =>
+        {
+            SignInError = "Your session expired. Sign in again.";
+            ApplySignedOut();
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>After a sign-in attempt: unless it left a session (or a saved one is waiting to be retried), nothing more is saved.</summary>
+    private void StopAcceptingWithoutSession()
+    {
+        lock (_sessionGate)
+        {
+            if (_agent.Credentials is null && _pendingRestore is null)
+                _acceptingCredentials = false;
+        }
+    }
 
     private async Task LoadProfileAsync(CancellationToken cancellationToken)
     {
@@ -476,10 +752,11 @@ public sealed partial class BlueskySessionService : ObservableObject
         }
     }
 
-    private void ApplySignedIn(string? handle)
+    /// <summary><paramref name="savedDid"/> stands in for the agent's while a saved session waits to be retried.</summary>
+    private void ApplySignedIn(string? handle, string? savedDid = null)
     {
         SignInError = null;
-        Did = _agent.Did?.ToString();
+        Did = _agent.Did?.ToString() ?? (string.IsNullOrEmpty(savedDid) ? null : savedDid);
         Handle = handle;
         DisplayName ??= handle;
         IsSignedIn = true;
@@ -505,7 +782,7 @@ public sealed partial class BlueskySessionService : ObservableObject
         // async void: anything that escapes here takes the app down.
         try
         {
-            await Persist(e.AccessCredentials).ConfigureAwait(false);
+            await PersistAsync(e.AccessCredentials).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -514,7 +791,7 @@ public sealed partial class BlueskySessionService : ObservableObject
     }
 
     // The token is ignored on purpose; see SessionStore.Save.
-    private Task CredentialsUpdatedAsync(CredentialsUpdatedEventArgs e, CancellationToken cancellationToken) => Persist(e.AccessCredentials);
+    private Task CredentialsUpdatedAsync(CredentialsUpdatedEventArgs e, CancellationToken cancellationToken) => PersistAsync(e.AccessCredentials);
 
     private void OnTokenRefreshFailed(object? sender, TokenRefreshFailedEventArgs e)
     {
@@ -523,15 +800,39 @@ public sealed partial class BlueskySessionService : ObservableObject
         // A refresh can fail because the network blinked, in which case the agent keeps trying
         // and the access token may still be valid for a while. Only treat an explicit rejection
         // as "signed out".
-        if (e.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.BadRequest)
+        if (e.StatusCode is { } status && SessionRefreshPolicy.FromStatus(status) == RefreshFailure.Rejected)
             EndRejectedSession(e.RefreshToken);
     }
 
     private void OnOAuthRefreshFailed(string error)
     {
         LogService.Warn("Session", $"OAuth token refresh failed: {error}");
+        NoteRestoreFailure(SessionRefreshPolicy.FromOAuthError(error));
         if (OAuthRefreshFailurePolicy.RequiresSignIn(error))
             EndRejectedSession(_agent.Credentials?.RefreshToken);
+    }
+
+    /// <summary>Why an app-password refresh failed. Only used for a saved session; see <see cref="SessionRefreshLoggerProvider"/>.</summary>
+    private void OnSessionRefreshFailed(System.Net.HttpStatusCode status)
+    {
+        if (NoteRestoreFailure(SessionRefreshPolicy.FromStatus(status)))
+            LogService.Warn("Session", $"Saved session refresh failed: status={(int)status}");
+    }
+
+    /// <summary>
+    /// Records why the refresh of a saved session failed; false when no saved session is being
+    /// refreshed. A refresh of a live session reports through <see cref="OnTokenRefreshFailed"/>.
+    /// </summary>
+    private bool NoteRestoreFailure(RefreshFailure failure)
+    {
+        lock (_sessionGate)
+        {
+            if (_restoring is null)
+                return false;
+
+            _restoreFailure = failure;
+            return true;
+        }
     }
 
     private void EndRejectedSession(string? refreshToken)
@@ -545,6 +846,8 @@ public sealed partial class BlueskySessionService : ObservableObject
             // The OAuth logger runs inside the SDK's refresh lock. Clear locally rather than
             // calling Logout there, which would deadlock and try to revoke an already rejected grant.
             _agent.Credentials = null;
+            _pendingRestore = null;
+            _acceptingCredentials = false;
             _ = SessionStore.Clear();
         }
 
@@ -557,6 +860,10 @@ public sealed partial class BlueskySessionService : ObservableObject
         {
             if (_agent.Credentials is not null)
                 return;
+
+            // _acceptingCredentials is left alone: a logout's event can arrive after the next
+            // sign-in has started, and with no credentials there is nothing left to save anyway.
+            _pendingRestore = null;
             _ = SessionStore.Clear();
         }
         QueueSignedOut();
@@ -576,19 +883,40 @@ public sealed partial class BlueskySessionService : ObservableObject
         });
     }
 
-    private Task Persist(AccessCredentials? credentials)
+    private async Task PersistAsync(AccessCredentials? credentials)
     {
+        Task<bool> save;
         lock (_sessionGate)
         {
             if (credentials is null || string.IsNullOrEmpty(credentials.RefreshToken) ||
                 !ReferenceEquals(credentials, _agent.Credentials))
-                return Task.CompletedTask;
+                return;
 
-            return SessionStore.Save(new PersistedSession
+            // Signed out, or the session was refused: a refresh that finished late must not bring
+            // the account back.
+            if (!_acceptingCredentials)
+            {
+                LogService.Info("Session", "Not saving credentials that arrived after sign-out");
+                return;
+            }
+
+            string did = credentials.Did?.ToString() ?? _agent.Did?.ToString() ?? string.Empty;
+
+            // A saved session must come back as the account it was saved for; RefreshSavedSessionAsync
+            // then discards it.
+            if (_restoring is { } restoring && !SessionRefreshPolicy.IsSavedAccount(restoring.Did, did))
+            {
+                LogService.Error("Session", "Not saving a refreshed session for a different account than the saved one");
+                return;
+            }
+
+            save = SessionStore.Save(new PersistedSession
             {
                 Service = credentials.Service.ToString(),
-                Did = credentials.Did?.ToString() ?? _agent.Did?.ToString() ?? string.Empty,
-                Handle = Handle,
+                Did = did,
+
+                // During a restore the UI hasn't been given the handle yet; keep the saved one.
+                Handle = Handle ?? _restoring?.Handle,
                 AuthenticationType = credentials.AuthenticationType.ToString(),
                 RefreshToken = credentials.RefreshToken,
                 DPoPProofKey = (credentials as DPoPAccessCredentials)?.DPoPProofKey,
@@ -596,6 +924,28 @@ public sealed partial class BlueskySessionService : ObservableObject
                 SavedAtUtc = DateTimeOffset.UtcNow
             });
         }
+
+        if (await save.ConfigureAwait(false))
+            Interlocked.Exchange(ref _notSavedReported, 0);
+        else
+            ReportSessionNotSaved();
+    }
+
+    /// <summary>
+    /// The rotated tokens are only in memory, and the old refresh token is spent, so the next launch
+    /// may need a fresh sign-in. SessionStore keeps them to write again on the next save and at Exit.
+    /// Said once per run of failures.
+    /// </summary>
+    private void ReportSessionNotSaved()
+    {
+        if (Interlocked.Exchange(ref _notSavedReported, 1) != 0)
+            return;
+
+        _dispatcher.TryEnqueue(() => ToastService.Show(
+            "Traysky couldn't save your sign-in",
+            "You're still signed in. If this keeps happening, you may need to sign in again the next time Traysky starts.",
+            ShellDestination.Home,
+            tag: "session-not-saved"));
     }
 
     private Task OnUiAsync(Action action)

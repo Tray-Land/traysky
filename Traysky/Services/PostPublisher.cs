@@ -133,6 +133,24 @@ public static class PostPublisher
         StrongReference? replyTo = null,
         StrongReference? quote = null)
     {
+        PostBuilder builder = await BuildAsync(agent, text, langs, label, media, linkCard, replyTo, quote);
+        return await agent.Post(builder);
+    }
+
+    /// <summary>
+    /// Everything <see cref="PostAsync"/> does short of creating the post. It may look things up
+    /// (the reply's root, mentioned handles) but writes nothing, so a failure here is safe to retry.
+    /// </summary>
+    public static async Task<PostBuilder> BuildAsync(
+        BlueskyAgent agent,
+        string text,
+        string[] langs,
+        ComposeContentLabel label,
+        PreparedMedia media,
+        EmbeddedExternal? linkCard = null,
+        StrongReference? replyTo = null,
+        StrongReference? quote = null)
+    {
         // Always a builder, never agent.Post(text): the library's own extractor would end a tag at a hyphen.
         var builder = new PostBuilder(text, langs: langs);
 
@@ -149,7 +167,7 @@ public static class PostPublisher
             builder.Add(quote);
 
         await builder.ExtractFacets(new HashtagAwareFacetExtractor(agent.FacetExtractor), CancellationToken.None);
-        return await agent.Post(builder);
+        return builder;
     }
 
     /// <summary>A link card for the first link in <paramref name="text"/>, or null when there's none, it can't be made, or <paramref name="ct"/> runs out first.</summary>
