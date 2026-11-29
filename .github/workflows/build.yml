@@ -13,7 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v5
@@ -22,12 +25,24 @@ jobs:
       uses: actions/setup-dotnet@v5
       with:
         dotnet-version: '11.0.x'
-        
-    - name: Restore dependencies
-      run: dotnet restore Traysky.slnx
-      
-    - name: Build
-      run: dotnet build Traysky.slnx --configuration Release --no-restore /p:PublishReadyToRun=false /p:Platform=x64
+
+    - name: Publish Native AOT MSIX
+      run: >-
+        dotnet publish .\Traysky\Traysky.csproj -c Release -r win-${{ matrix.arch }}
+        -p:Platform=${{ matrix.arch }} -p:GenerateAppxPackageOnBuild=true
+        -p:UapAppxPackageBuildMode=SideloadOnly -p:IlcTreatWarningsAsErrors=true
+
+    - name: Verify native MSIX payload
+      run: |
+        $arch = '${{ matrix.arch }}'
+        $msix = Get-ChildItem .\Traysky\AppPackages -Recurse -Filter "Traysky_*_${arch}.msix"
+        $nativeExe = Get-ChildItem ".\Traysky\bin\$arch\Release" -Recurse -Filter Traysky.exe |
+          Where-Object { $_.Directory.Name -eq 'native' }
+        if (@($msix).Count -ne 1 -or @($nativeExe).Count -ne 1) {
+          throw "Expected one $arch MSIX and one Native AOT executable."
+        }
+        .\.github\scripts\Assert-NativeAotMsix.ps1 -PackagePath $msix.FullName -NativeExecutablePath $nativeExe.FullName
 
     - name: Test
-      run: dotnet test Traysky.Tests/Traysky.Tests.csproj --configuration Release --no-build /p:Platform=x64
+      if: matrix.arch == 'x64'
+      run: dotnet test .\Traysky.Tests\Traysky.Tests.csproj -c Release -p:Platform=x64

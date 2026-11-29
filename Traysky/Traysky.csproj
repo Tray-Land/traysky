@@ -14,6 +14,9 @@
     <EnableMsixTooling>true</EnableMsixTooling>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot Condition="'$(Configuration)' != 'Debug'">true</PublishAot>
+    <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <!-- CS0618: generated XamlTypeInfo.g.cs references the obsolete WinUIEx.Icon type via WindowEx.Icon -->
     <!-- BSKYUnspecced: getPostThreadV2 is marked experimental in idunno.Bluesky -->
     <NoWarn>$(NoWarn);CS0618;BSKYUnspecced</NoWarn>
@@ -88,29 +91,11 @@
   </PropertyGroup>
 
   <!--
-    idunno.Bluesky documents trim support, but its JSON layer still reports IL2026 (a
-    JsonSerializerOptions.Web reference the trimmer cannot see through). Rooting the three
-    idunno assemblies costs a few MB and removes the only "works in Debug, breaks in Release"
-    risk in the app. Same approach as Traydio's TagLibSharp root.
-  -->
-  <ItemGroup>
-    <TrimmerRootAssembly Include="idunno.Bluesky" />
-    <TrimmerRootAssembly Include="idunno.AtProto" />
-    <TrimmerRootAssembly Include="idunno.AtProto.Types" />
-    <!-- idunno's OAuth client (browser sign-in, DPoP) is Duende's OidcClient underneath; root it
-         for the same reason until a trimmed Release build has been proven to sign in. -->
-    <TrimmerRootAssembly Include="Duende.IdentityModel" />
-    <TrimmerRootAssembly Include="Duende.IdentityModel.OidcClient" />
-    <TrimmerRootAssembly Include="Duende.IdentityModel.OidcClient.Extensions" />
-  </ItemGroup>
-
-  <!--
     Runtime memory settings. A tray app spends almost its whole life idle and hidden, with a
     managed heap of only a few MB, so these trade throughput it never needs for footprint:
     - Non-concurrent GC: no background GC thread (and its stack and bookkeeping). With a heap
       this small, a blocking gen2 collection is sub-millisecond anyway.
-    - No TieredPGO: skips the instrumented tier between ReadyToRun/tier-0 code and tier-1, and
-      the profile data it collects - both are extra code-heap memory for no noticeable gain here.
+    - No TieredPGO in Debug: skips the instrumented tier and its profile data in JIT builds.
     - UseNls: globalization through Windows' own NLS instead of ICU, so icu.dll and its ~30 MB
       data file are never loaded. WinUI already formats through NLS, so dates and numbers
       match what the rest of the UI shows.
@@ -133,10 +118,6 @@
 
   <!-- Publish Properties -->
   <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
     <GenerateAppInstallerFile>False</GenerateAppInstallerFile>
     <AppxPackageSigningEnabled>False</AppxPackageSigningEnabled>
     <AppxPackageSigningTimestampDigestAlgorithm>SHA256</AppxPackageSigningTimestampDigestAlgorithm>
@@ -150,4 +131,16 @@
     <PackageCertificateThumbprint />
     <AppxSymbolPackageEnabled>False</AppxSymbolPackageEnabled>
   </PropertyGroup>
+
+  <!-- GetPriOutputs populates the copy-local group even when packaging disables it.
+       AOT publish already supplies the binaries and PDB; keep the PRI and other content. -->
+  <Target Name="UseNativeAotMsixPayload" BeforeTargets="_ComputeAppxPackagePayload"
+          Condition="'$(PublishAot)' == 'true' and '$(IncludePublishItemsOutputGroup)' == 'true'">
+    <ItemGroup>
+      <PackagingOutputs Remove="@(PackagingOutputs)"
+                        Condition="'%(PackagingOutputs.OutputGroup)' == 'CopyLocalFilesOutputGroup'
+                                or '%(PackagingOutputs.OutputGroup)' == 'DebugSymbolsProjectOutputGroup'" />
+      <PackagingOutputs Remove="$(ProjectDepsFilePath);$(ProjectRuntimeConfigFilePath)" />
+    </ItemGroup>
+  </Target>
 </Project>

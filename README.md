@@ -57,6 +57,10 @@ dotnet build Traysky.slnx -p:Platform=x64
 dotnet test Traysky.Tests/Traysky.Tests.csproj -p:Platform=x64
 ```
 
+Debug uses the JIT for local development. Release publishes Native AOT executables for x64
+and ARM64. To publish, install the **Desktop development with C++** workload with MSVC
+tools for the architectures you target, in addition to the .NET 11 and Windows SDKs.
+
 ### Previewing without an account
 
 Debug builds can show sample data: create an empty `preview.flag` file in the package's
