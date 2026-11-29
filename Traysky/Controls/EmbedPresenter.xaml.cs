@@ -55,25 +55,31 @@ public sealed partial class EmbedPresenter : UserControl
 
     public string AtHandle(string? handle) => string.IsNullOrEmpty(handle) ? string.Empty : "@" + handle;
 
-    private void Images_ImageTapped(object? sender, EmbedImage image)
+    private void Images_ImageTapped(object? sender, int index)
     {
+        if (sender is not EmbedImageGrid { Images: { } images } grid || index < 0 || index >= images.Count)
+        {
+            LogService.Warn("Images", "Thumbnail tap did not match an image");
+            return;
+        }
+
         // A video plays inline in the popup's overlay; fall back to the browser only if the
         // view somehow has no playlist (older cached data, unexpected embed shape).
-        if (Embed?.IsVideo == true)
+        if (grid.IsVideo && Embed is { IsVideo: true } video)
         {
-            if (Embed.VideoPlaylistUri is null)
+            if (video.VideoPlaylistUri is null)
                 _ = RichTextBuilder.OpenAsync(FallbackUrl);
             else if (IsContained)
-                VideoViewerService.PopOut(new VideoViewerRequest(Embed.VideoPlaylistUri, Embed.VideoThumbnail, Embed.VideoAspectRatio));
+                VideoViewerService.PopOut(new VideoViewerRequest(video.VideoPlaylistUri, video.VideoThumbnail, video.VideoAspectRatio));
             else
-                VideoViewerService.Show(Embed.VideoPlaylistUri, Embed.VideoThumbnail, Embed.VideoAspectRatio);
+                VideoViewerService.Show(video.VideoPlaylistUri, video.VideoThumbnail, video.VideoAspectRatio);
             return;
         }
 
         if (IsContained)
-            _ = RichTextBuilder.OpenAsync(image.FullSize?.ToString());
+            _ = RichTextBuilder.OpenAsync(images[index].FullSize.ToString());
         else
-            ImageViewerService.Show(image.FullSize);
+            ImageViewerService.Show(images, index);
     }
 
     private void Video_PopOutRequested(object? sender, EventArgs e)

@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Traysky.ViewModels.Items;
+using Gallery = idunno.Bluesky.Embed.Gallery;
 using Unspecced = idunno.Bluesky.Unspecced;
 
 namespace Traysky.Services;
@@ -305,6 +306,9 @@ public static class FeedMapper
             case EmbeddedImagesView images:
                 return new EmbedItem { Kind = EmbedKind.Images, Images = ToImages(images.Images) };
 
+            case Gallery.View gallery:
+                return new EmbedItem { Kind = EmbedKind.Images, Images = ToGalleryImages(gallery) };
+
             case EmbeddedVideoView video:
                 return new EmbedItem
                 {
@@ -438,10 +442,15 @@ public static class FeedMapper
         return list;
     }
 
-    /// <summary>The pictures inside a quoted post: its images, or a GIF it linked.</summary>
+    private static IReadOnlyList<EmbedImage> ToGalleryImages(Gallery.View gallery) =>
+        [.. gallery.Items.Select(image => new EmbedImage(image.Thumbnail, image.FullSize, image.AltText, AspectOf(image.AspectRatio)))];
+
+    /// <summary>The pictures inside a quoted post, including attachments alongside its own quote.</summary>
     private static IReadOnlyList<EmbedImage> ToQuotedImages(EmbeddedView embed) => embed switch
     {
         EmbeddedImagesView images => ToImages(images.Images),
+        Gallery.View gallery => ToGalleryImages(gallery),
+        EmbeddedRecordWithMediaView recordWithMedia => ToQuotedImages(recordWithMedia.Media),
         EmbeddedExternalView external when ToExternalImage(external) is EmbedImage gif => [gif],
         _ => []
     };

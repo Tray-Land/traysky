@@ -12,8 +12,8 @@ namespace Traysky.Controls;
 /// <summary>
 /// An embed's pictures (or a video's thumbnail) in columns at least <see cref="MinItemWidth"/>
 /// wide, laid out as the UniformGridLayout it replaces did. It keeps one
-/// <see cref="EmbedImageView"/> per picture it has ever had to show - four at most for a Bluesky
-/// post - and points them at the new pictures when the card is reused.
+/// <see cref="EmbedImageView"/> per picture it has ever had to show and points them at the new
+/// pictures when the card is reused.
 /// </summary>
 /// <remarks>
 /// Not an ItemsRepeater. Nested in the timeline's ListView, a repeater virtualized these few
@@ -70,7 +70,7 @@ public sealed partial class EmbedImageGrid : Panel
 
     public double Spacing { get; set; } = 4;
 
-    public event EventHandler<EmbedImage>? ImageTapped;
+    public event EventHandler<int>? ImageTapped;
 
     /// <summary>Raised by a video thumbnail's pop-out button.</summary>
     public event EventHandler? PopOutRequested;
@@ -119,8 +119,9 @@ public sealed partial class EmbedImageGrid : Panel
     private void View_Tapped(object sender, TappedRoutedEventArgs e)
     {
         e.Handled = true;
-        if (((EmbedImageView)sender).Item is { } image)
-            ImageTapped?.Invoke(this, image);
+        var view = (EmbedImageView)sender;
+        if (view.Item is not null)
+            ImageTapped?.Invoke(this, Children.IndexOf(view));
     }
 
     private void View_PopOutRequested(object? sender, EventArgs e) =>

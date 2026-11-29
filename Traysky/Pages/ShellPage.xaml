@@ -421,8 +421,13 @@
             Grid.RowSpan="2"
             Grid.ColumnSpan="5"
             Background="#E6000000"
+            TabFocusNavigation="Cycle"
             Tapped="ImageOverlay_Tapped"
             Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
             <!--
                 Pinch / Ctrl+wheel to zoom, drag to pan once zoomed; OverlayImage is sized to
@@ -468,6 +473,37 @@
                     Foreground="White"
                     Glyph="&#xE711;" />
             </Button>
+            <StackPanel
+                x:Name="ImageOverlayNavigation"
+                Grid.Row="1"
+                Margin="8,0,8,8"
+                HorizontalAlignment="Center"
+                Orientation="Horizontal"
+                RequestedTheme="Dark"
+                Spacing="8"
+                Tapped="ImageOverlayNavigation_Tapped"
+                Visibility="Collapsed">
+                <Button
+                    AutomationProperties.Name="Previous image"
+                    Click="ImageOverlayPrevious_Click"
+                    Style="{StaticResource OverlayIconButtonStyle}"
+                    ToolTipService.ToolTip="Previous image (Left arrow)">
+                    <FontIcon FontSize="13" Glyph="&#xE76B;" />
+                </Button>
+                <TextBlock
+                    x:Name="ImageOverlayPosition"
+                    MinWidth="52"
+                    VerticalAlignment="Center"
+                    AutomationProperties.LiveSetting="Polite"
+                    TextAlignment="Center" />
+                <Button
+                    AutomationProperties.Name="Next image"
+                    Click="ImageOverlayNext_Click"
+                    Style="{StaticResource OverlayIconButtonStyle}"
+                    ToolTipService.ToolTip="Next image (Right arrow)">
+                    <FontIcon FontSize="13" Glyph="&#xE76C;" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!--  Video viewer: covers the whole shell, dismissed by tapping outside the player or Escape.  -->

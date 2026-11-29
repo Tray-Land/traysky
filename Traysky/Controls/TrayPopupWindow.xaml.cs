@@ -543,6 +543,7 @@ public sealed partial class TrayPopupWindow : WindowEx
         // A video playing behind a hidden window would keep making noise, so stop it
         // regardless of whether the popup was actually visible.
         _shellPage?.TryCloseVideoOverlay();
+        _shellPage?.TryCloseImageOverlay(restoreFocus: false);
 
         if (!_isPopupVisible)
             return;

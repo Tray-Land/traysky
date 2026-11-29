@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
@@ -45,6 +46,9 @@ public sealed partial class ShellPage : Page
 
     /// <summary>The video playing in the overlay, so it can be handed to the pop-out window.</summary>
     private VideoViewerRequest? _currentVideo;
+    private ImageViewerRequest? _imageRequest;
+    private int _imageIndex;
+    private Control? _focusBeforeImageOverlay;
 
     public ShellViewModel ViewModel { get; }
 
@@ -110,6 +114,8 @@ public sealed partial class ShellPage : Page
         KeyboardAccelerators.Add(Accelerator(VirtualKey.Number2, VirtualKeyModifiers.Control, (_, e) => { e.Handled = true; NavigateTo(ShellDestination.Notifications); }));
         KeyboardAccelerators.Add(Accelerator(VirtualKey.Number3, VirtualKeyModifiers.Control, (_, e) => { e.Handled = true; NavigateTo(ShellDestination.Messages); }));
         KeyboardAccelerators.Add(Accelerator(VirtualKey.N, VirtualKeyModifiers.Control, (_, e) => { e.Handled = true; NavigateTo(ShellDestination.Compose); }));
+        AddImageCycleAccelerator(VirtualKey.Left, forward: false);
+        AddImageCycleAccelerator(VirtualKey.Right, forward: true);
 
         // ListViewItem marks PointerPressed handled, so a plain XAML hookup never fires.
         Tabs.AddHandler(PointerPressedEvent, new PointerEventHandler(Tabs_PointerPressed), handledEventsToo: true);
@@ -315,7 +321,7 @@ public sealed partial class ShellPage : Page
     /// </summary>
     public async Task ResetNavigationAsync()
     {
-        CloseImageOverlay();
+        CloseImageOverlay(restoreFocus: false);
         CloseVideoOverlay();
 
         if (_navigation.Frame is null)
@@ -544,13 +550,45 @@ public sealed partial class ShellPage : Page
         App.Current.ShutdownAndExit();
     }
 
-    private void OnImageRequested(object? sender, Uri imageUri)
+    private void AddImageCycleAccelerator(VirtualKey key, bool forward)
     {
-        OverlayImage.Source = new BitmapImage(imageUri);
+        KeyboardAccelerator accelerator = Accelerator(key, VirtualKeyModifiers.None, (_, e) => e.Handled = TryCycleImage(forward));
+        accelerator.ScopeOwner = ImageOverlay;
+        ImageOverlay.KeyboardAccelerators.Add(accelerator);
+    }
+
+    private void OnImageRequested(object? sender, ImageViewerRequest request)
+    {
+        if (_imageRequest is null)
+            _focusBeforeImageOverlay = FocusManager.GetFocusedElement(XamlRoot) as Control;
+
+        _imageRequest = request;
+        _imageIndex = request.StartIndex;
+        ImageOverlayNavigation.Visibility = request.Images.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ImageOverlay.Visibility = Visibility.Visible;
+        ShowOverlayImage(request);
+        ImageOverlayCloseButton.Focus(FocusState.Programmatic);
+    }
+
+    private void ShowOverlayImage(ImageViewerRequest request)
+    {
+        EmbedImage image = request.Images[_imageIndex];
+        OverlayImage.Source = new BitmapImage(image.FullSize);
+        AutomationProperties.SetName(OverlayImage, image.AltText);
+        ImageOverlayPosition.Text = $"{_imageIndex + 1} of {request.Images.Count}";
 
         // A fresh image starts fit-to-window, not wherever the last one was left zoomed/panned.
         OverlayScrollViewer.ChangeView(0, 0, 1, disableAnimation: true);
+    }
+
+    private bool TryCycleImage(bool forward)
+    {
+        if (_imageRequest is not { } request || !ImageViewerPolicy.TryMove(_imageIndex, request.Images.Count, forward, out int nextIndex))
+            return false;
+
+        _imageIndex = nextIndex;
+        ShowOverlayImage(request);
+        return true;
     }
 
     /// <summary>Keeps the image sized to the viewport so Stretch="Uniform" fits it at zoom 1;
@@ -579,10 +617,22 @@ public sealed partial class ShellPage : Page
 
     private void ImageOverlayClose_Click(object sender, RoutedEventArgs e) => CloseImageOverlay();
 
-    private void CloseImageOverlay()
+    private void ImageOverlayNavigation_Tapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
+
+    private void ImageOverlayPrevious_Click(object sender, RoutedEventArgs e) => TryCycleImage(forward: false);
+
+    private void ImageOverlayNext_Click(object sender, RoutedEventArgs e) => TryCycleImage(forward: true);
+
+    private void CloseImageOverlay(bool restoreFocus = true)
     {
+        Control? previousFocus = _focusBeforeImageOverlay;
+        _focusBeforeImageOverlay = null;
+        _imageRequest = null;
         ImageOverlay.Visibility = Visibility.Collapsed;
         OverlayImage.Source = null;
+
+        if (restoreFocus && previousFocus is { IsLoaded: true })
+            previousFocus.Focus(FocusState.Programmatic);
     }
 
     /// <summary>
@@ -590,12 +640,12 @@ public sealed partial class ShellPage : Page
     /// Escape accelerator so Escape dismisses the image first and only falls through to hiding
     /// the whole popup once no image is showing.
     /// </summary>
-    public bool TryCloseImageOverlay()
+    public bool TryCloseImageOverlay(bool restoreFocus = true)
     {
         if (ImageOverlay.Visibility != Visibility.Visible)
             return false;
 
-        CloseImageOverlay();
+        CloseImageOverlay(restoreFocus);
         return true;
     }
 
