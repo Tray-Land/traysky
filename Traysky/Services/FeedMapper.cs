@@ -57,7 +57,7 @@ public static class FeedMapper
             string parentUri = parent.Uri.ToString();
             string? rootUri = root?.Uri.ToString();
 
-            ReplyContextShape shape = ReplyContextPolicy.Classify(rootUri, parentUri, parent.Record?.Reply?.Parent?.Uri?.ToString());
+            ReplyContextShape shape = ReplyContextPolicy.Classify(rootUri, parentUri, parent.TryGetPost(out Post? parentRecord) ? parentRecord.Reply?.Parent?.Uri?.ToString() : null);
 
             if (shape is ReplyContextShape.RootAndParent or ReplyContextShape.RootGapParent)
                 rows.Add(ContextPost(root!, lineAbove: false));
@@ -91,7 +91,7 @@ public static class FeedMapper
 
     public static PostItem ToPostItem(PostView post, string? repostedBy = null, string? replyingTo = null)
     {
-        Post? record = post.Record;
+        Post? record = post.TryGetPost(out Post? postRecord) ? postRecord : null;
         string text = record?.Text ?? string.Empty;
         ProfileViewBasic author = post.Author;
         string handle = author.Handle?.ToString() ?? string.Empty;
@@ -114,10 +114,10 @@ public static class FeedMapper
             ReplyingTo = replyingTo ?? ReplyingToFromRecord(record),
             Embed = ToEmbedItem(post.Embed),
             WebUrl = BlueskyLinks.PostUrl(atUri, handle),
-            LikeCount = post.LikeCount,
-            RepostCount = post.RepostCount,
-            ReplyCount = post.ReplyCount,
-            QuoteCount = post.QuoteCount,
+            LikeCount = post.LikeCount ?? 0,
+            RepostCount = post.RepostCount ?? 0,
+            ReplyCount = post.ReplyCount ?? 0,
+            QuoteCount = post.QuoteCount ?? 0,
             IsLiked = post.Viewer?.Like is not null,
             IsReposted = post.Viewer?.Repost is not null,
             IsBookmarked = post.Viewer?.Bookmarked == true,
@@ -166,17 +166,24 @@ public static class FeedMapper
 
         return new StarterPackItem
         {
-            Name = pack.Record.Name,
-            Description = pack.Record.Description?.Trim() ?? string.Empty,
+            Name = RecordString(pack.Record, "name") ?? string.Empty,
+            Description = RecordString(pack.Record, "description")?.Trim() ?? string.Empty,
             CreatorHandle = creator,
             CreatorAvatarUri = pack.Creator.Avatar,
             AtUri = uri,
-            ListUri = pack.Record.List.ToString(),
+            ListUri = RecordString(pack.Record, "list") ?? string.Empty,
             MemberCount = Convert.ToInt32(pack.ListItemCount),
             JoinedCount = Convert.ToInt32(pack.JoinedAllTimeCount),
             WebUrl = $"https://bsky.app/starter-pack/{authority}/{rkey}"
         };
     }
+
+    private static string? RecordString(System.Text.Json.JsonElement record, string property) =>
+        record.ValueKind == System.Text.Json.JsonValueKind.Object
+        && record.TryGetProperty(property, out System.Text.Json.JsonElement value)
+        && value.ValueKind == System.Text.Json.JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     public static ListKind ToListKind(idunno.Bluesky.Graph.ListPurpose purpose) => purpose switch
     {
@@ -387,7 +394,7 @@ public static class FeedMapper
         }
     }
 
-    private static EmbedItem? ToQuote(idunno.Bluesky.Embed.View? record)
+    private static EmbedItem? ToQuote(idunno.Bluesky.View? record)
     {
         switch (record)
         {
@@ -443,7 +450,7 @@ public static class FeedMapper
     }
 
     private static IReadOnlyList<EmbedImage> ToGalleryImages(Gallery.View gallery) =>
-        gallery.Items.Select(image => new EmbedImage(image.Thumbnail, image.FullSize, image.AltText, AspectOf(image.AspectRatio))).ToArray();
+        gallery.Items.OfType<Gallery.ViewImage>().Select(image => new EmbedImage(image.Thumbnail, image.FullSize, image.AltText, AspectOf(image.AspectRatio))).ToArray();
 
     /// <summary>The pictures inside a quoted post, including attachments alongside its own quote.</summary>
     private static IReadOnlyList<EmbedImage> ToQuotedImages(EmbeddedView embed) => embed switch
@@ -692,7 +699,7 @@ public static class FeedMapper
                 subjectAtUri = group.SubjectUri;
                 if (subjectAtUri is not null && hydratedPosts.TryGetValue(subjectAtUri, out PostView? mine))
                 {
-                    bodyText = mine.Record?.Text;
+                    bodyText = mine.TryGetPost(out Post? mineRecord) ? mineRecord.Text : null;
                     webUrl = BlueskyLinks.PostUrl(subjectAtUri, mine.Author?.Handle?.ToString());
                     subjectPost = ToPostItem(mine);
                 }

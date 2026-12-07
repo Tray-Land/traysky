@@ -115,7 +115,7 @@ public sealed partial class SearchViewModel : ObservableObject
         await LabelService.Instance.EnsureLoadedAsync();
         var result = await BlueskySessionService.Instance.Agent.SearchPosts(
             Query,
-            searchOrder: LatestPosts ? SearchOrder.Latest : SearchOrder.Top,
+            searchOrder: LatestPosts ? "latest" : "top",
             limit: PageSize,
             cursor: cursor,
             subscribedLabelers: LabelService.Instance.Subscribed);

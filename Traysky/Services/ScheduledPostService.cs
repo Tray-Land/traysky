@@ -398,7 +398,7 @@ public sealed partial class ScheduledPostService : ObservableObject
 
             // Saved before anything else, so neither a retry nor a crash from here posts this one again.
             string? mirror = isRoot ? thread.BlueskyDraftId : null;
-            SchedulePolicy.RecordSent(thread, i, result.Result.Uri.ToString(), result.Result.Cid.ToString());
+            SchedulePolicy.RecordSent(thread, i, result.Result.Uri.ToString(), result.Result.Cid?.ToString() ?? string.Empty);
             if (isRoot)
                 thread.BlueskyDraftId = null;
 

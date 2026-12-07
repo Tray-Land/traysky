@@ -84,7 +84,7 @@ public sealed partial class ShellPage : Page
             return;
 
         // Double-tapping one of the header buttons is not a double-tap on the bar.
-        for (DependencyObject? node = e.OriginalSource as DependencyObject; node is not null && node != sender; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+        for (DependencyObject? node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, sender); node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
         {
             if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
                 return;

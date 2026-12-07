@@ -1604,9 +1604,9 @@ public sealed partial class ComposeViewModel : ObservableObject
 
                 // The rest of a thread goes out as replies chained to the post just sent.
                 string? threadNote = null;
-                if (followOns.Count > 0 && result.Result is { } first)
+                if (followOns.Count > 0 && result.Result is { Cid: { } firstCid } first)
                 {
-                    int sent = await PostFollowOnsAsync(agent, new StrongReference(first.Uri, first.Cid), followOns, langs);
+                    int sent = await PostFollowOnsAsync(agent, new StrongReference(first.Uri, firstCid), followOns, langs);
                     ThreadPosts.Clear();
                     if (sent < followOns.Count)
                     {
@@ -1718,13 +1718,13 @@ public sealed partial class ComposeViewModel : ObservableObject
             {
                 AtProtoHttpResult<CreateRecordResult> result = await PostPublisher.PostAsync(
                     agent, post.Text, langs, post.Item.ContentLabel, post.Media, replyTo: parent);
-                if (!result.Succeeded || result.Result is null)
+                if (!result.Succeeded || result.Result is not { Cid: { } cid } created)
                 {
                     LogService.Warn("Compose", $"Thread post {sent + 2} failed: {(int)result.StatusCode} {result.AtErrorDetail?.Message}");
                     break;
                 }
 
-                parent = new StrongReference(result.Result.Uri, result.Result.Cid);
+                parent = new StrongReference(created.Uri, cid);
                 sent++;
             }
         }

@@ -185,7 +185,7 @@ public sealed partial class TrayPopupWindow : WindowEx
         return AppWindow.ClientSize.Width * 96.0 / dpi;
     }
 
-    private OverlappedPresenter Presenter => (OverlappedPresenter)AppWindow.Presenter;
+    private new OverlappedPresenter Presenter => (OverlappedPresenter)AppWindow.Presenter;
 
     private void OnGeometrySettled()
     {
@@ -357,7 +357,7 @@ public sealed partial class TrayPopupWindow : WindowEx
     }
 
     /// <summary>Brings an already-visible standard window to the front, restoring it if minimized.</summary>
-    private void BringToFront()
+    private new void BringToFront()
     {
         if (Presenter.State == OverlappedPresenterState.Minimized)
             Presenter.Restore();

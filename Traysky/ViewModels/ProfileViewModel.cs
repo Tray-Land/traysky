@@ -316,9 +316,9 @@ public sealed partial class ProfileViewModel : DialogViewModel
             Labels = LabelService.Instance.ForAccount(p);
             BannerUri = p.Banner;
             Description = p.Description;
-            FollowersCount = p.FollowersCount;
-            FollowsCount = p.FollowsCount;
-            PostsCount = p.PostsCount;
+            FollowersCount = p.FollowersCount ?? 0;
+            FollowsCount = p.FollowsCount ?? 0;
+            PostsCount = p.PostsCount ?? 0;
             _followUri = p.Viewer?.Following?.ToString();
             IsFollowing = _followUri is not null;
             FollowsYou = p.Viewer?.FollowedBy is not null;
@@ -409,7 +409,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
         {
             case ProfileTab.Posts:
             {
-                var feed = await agent.GetAuthorFeed(_did!, limit: PageSize, cursor: cursor, filter: FeedFilter.PostsNoReplies, subscribedLabelers: labelers);
+                var feed = await agent.GetAuthorFeed(_did!, limit: PageSize, cursor: cursor, filter: "posts_no_replies", subscribedLabelers: labelers);
                 if (!feed.Succeeded || feed.Result is null)
                     return Failed("GetAuthorFeed", feed.StatusCode, feed.AtErrorDetail?.Error);
 

@@ -159,14 +159,20 @@ public static class PostPublisher
             builder.Add(new idunno.AtProto.Labels.SelfLabel(labelValue));
 
         if (!AddMedia(builder, media) && linkCard is not null)
-            builder.EmbedRecord(linkCard);
+            builder.WithEmbed(linkCard);
 
         if (replyTo is not null)
-            builder = await builder.ReplyTo(replyTo, agent);
+        {
+            // Looks up the thread root from the parent. Nothing is written, so a failure is safe to retry.
+            AtProtoHttpResult<ReplyReferences> references = await agent.GetReplyReferences(replyTo);
+            if (!references.Succeeded || references.Result is null)
+                throw new InvalidOperationException($"Couldn't look up the post being replied to ({references.StatusCode}).");
+            builder.ReplyTo(references.Result);
+        }
         if (quote is not null)
-            builder.Add(quote);
+            builder.Quote(quote);
 
-        await builder.ExtractFacets(new HashtagAwareFacetExtractor(agent.FacetExtractor), CancellationToken.None);
+        await builder.ExtractFacetsAsync(new HashtagAwareFacetExtractor(agent.FacetExtractor), CancellationToken.None);
         return builder;
     }
 

@@ -381,7 +381,7 @@ public sealed partial class TimelineViewModel : ObservableObject
 
         if (_currentFeed.Kind == FeedTabKind.Hashtag && _currentFeed.Tag is { } tag)
         {
-            AtProtoHttpResult<SearchResults> hits = await agent.SearchPosts("#" + tag, searchOrder: SearchOrder.Latest, limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
+            AtProtoHttpResult<SearchResults> hits = await agent.SearchPosts("#" + tag, searchOrder: "latest", limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
             return new FeedPage(hits.Succeeded, null, hits.Result?.Cursor, hits.StatusCode, hits.AtErrorDetail?.Message, hits.Result);
         }
 
