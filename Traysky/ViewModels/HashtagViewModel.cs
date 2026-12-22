@@ -84,12 +84,12 @@ public sealed partial class HashtagViewModel : ObservableObject
         try
         {
             await LabelService.Instance.EnsureLoadedAsync();
-            AtProtoHttpResult<SearchResults> result = await BlueskySessionService.Instance.Agent.SearchPosts(
+            AtProtoHttpResult<SearchResults> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchPosts(
                 "#" + Tag,
                 searchOrder: "latest",
                 limit: PageSize,
                 cursor: reset ? null : _cursor,
-                subscribedLabelers: LabelService.Instance.Subscribed);
+                subscribedLabelers: LabelService.Instance.Subscribed));
 
             if (!result.Succeeded || result.Result is null)
             {

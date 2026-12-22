@@ -34,7 +34,7 @@ public static class DraftsService
             string? cursor = null;
             do
             {
-                var result = await BlueskySessionService.Instance.Agent.GetDrafts(PageSize, cursor, CancellationToken.None);
+                var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetDrafts(PageSize, cursor, CancellationToken.None));
                 if (!result.Succeeded || result.Result is null)
                 {
                     LogService.Warn("Drafts", $"GetDrafts failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");

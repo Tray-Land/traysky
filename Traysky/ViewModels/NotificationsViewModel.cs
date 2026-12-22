@@ -107,12 +107,13 @@ public sealed partial class NotificationsViewModel : ObservableObject
             // arrives while the list is on screen.
             DateTimeOffset fetchedAt = DateTimeOffset.UtcNow;
 
-            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ListNotifications(limit: PageSize);
+            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.ListNotifications(limit: PageSize));
             if (!result.Succeeded || result.Result is null)
             {
                 Error = result.StatusCode switch
                 {
-                    System.Net.HttpStatusCode.Unauthorized => "Your session expired. Sign in again.",
+                    _ when result.CredentialRefresh is not null => BlueskySessionService.Instance.AuthenticationError,
+                    System.Net.HttpStatusCode.Unauthorized => BlueskySessionService.Instance.AuthenticationError,
                     0 => "Couldn't reach Bluesky. Check your connection.",
                     _ => "Couldn't load notifications."
                 };
@@ -163,7 +164,7 @@ public sealed partial class NotificationsViewModel : ObservableObject
                 return;
             }
 
-            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ListNotifications(limit: PageSize, cursor: _cursor);
+            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.ListNotifications(limit: PageSize, cursor: _cursor));
             if (!result.Succeeded || result.Result is null)
                 return;
 
@@ -275,7 +276,7 @@ public sealed partial class NotificationsViewModel : ObservableObject
             try
             {
                 await LabelService.Instance.EnsureLoadedAsync();
-                AtProtoHttpResult<IReadOnlyCollection<PostView>> posts = await BlueskySessionService.Instance.Agent.GetPosts(batch, LabelService.Instance.Subscribed);
+                AtProtoHttpResult<IReadOnlyCollection<PostView>> posts = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetPosts(batch, LabelService.Instance.Subscribed));
                 if (!posts.Succeeded || posts.Result is null)
                 {
                     LogService.Warn("Notifications", $"GetPosts failed: {(int)posts.StatusCode} {posts.AtErrorDetail?.Error}");

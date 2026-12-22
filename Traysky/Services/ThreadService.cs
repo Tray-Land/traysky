@@ -41,13 +41,13 @@ public static class ThreadService
         {
             try
             {
-                AtProtoHttpResult<PostThreadV2> v2 = await agent.GetPostThreadV2(
+                AtProtoHttpResult<PostThreadV2> v2 = await agent.ReadAsync(a => a.GetPostThreadV2(
                     new AtUri(atUri),
                     above: true,
                     below: Below,
                     branchingFactor: BranchingFactor,
                     sort: ThreadSortOptions.ToApiValue(sort),
-                    subscribedLabelers: LabelService.Instance.Subscribed);
+                    subscribedLabelers: LabelService.Instance.Subscribed));
 
                 if (v2.Succeeded && v2.Result is not null)
                 {
@@ -84,8 +84,8 @@ public static class ThreadService
         {
             await LabelService.Instance.EnsureLoadedAsync();
             AtProtoHttpResult<IReadOnlyCollection<ThreadItem>> result =
-                await BlueskySessionService.Instance.Agent.GetPostThreadOtherV2(
-                    new AtUri(atUri), LabelService.Instance.Subscribed);
+                await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetPostThreadOtherV2(
+                    new AtUri(atUri), LabelService.Instance.Subscribed));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -104,11 +104,11 @@ public static class ThreadService
 
     private static async Task<ThreadLoadResult> LoadV1Async(idunno.Bluesky.BlueskyAgent agent, string atUri)
     {
-        AtProtoHttpResult<PostThread> result = await agent.GetPostThread(
+        AtProtoHttpResult<PostThread> result = await agent.ReadAsync(a => a.GetPostThread(
             new AtUri(atUri),
             depth: V1ReplyDepth,
             parentHeight: 10,
-            subscribedLabelers: LabelService.Instance.Subscribed);
+            subscribedLabelers: LabelService.Instance.Subscribed));
 
         if (!result.Succeeded || result.Result is null)
         {

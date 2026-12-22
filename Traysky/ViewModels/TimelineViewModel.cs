@@ -263,11 +263,11 @@ public sealed partial class TimelineViewModel : ObservableObject
 
             if (!PreviewMode.IsEnabled)
             {
-                AtProtoHttpResult<PostThread> result = await BlueskySessionService.Instance.Agent.GetPostThread(
+                AtProtoHttpResult<PostThread> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetPostThread(
                     new AtUri(gap.ParentUri),
                     depth: 0,
                     parentHeight: ReplyContextPolicy.ExpansionParentHeight,
-                    subscribedLabelers: LabelService.Instance.Subscribed);
+                    subscribedLabelers: LabelService.Instance.Subscribed));
 
                 if (result.Succeeded && result.Result?.Thread is ThreadViewPost thread && thread.Post is not null)
                 {
@@ -375,29 +375,33 @@ public sealed partial class TimelineViewModel : ObservableObject
 
         if (_currentFeed is null || _currentFeed.Kind == FeedTabKind.Timeline)
         {
-            AtProtoHttpResult<Timeline> result = await agent.GetTimeline(limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
-            return new FeedPage(result.Succeeded, result.Result, result.Result?.Cursor, result.StatusCode, result.AtErrorDetail?.Message);
+            AtProtoHttpResult<Timeline> result = await agent.ReadAsync(a => a.GetTimeline(limit: PageSize, cursor: cursor, subscribedLabelers: labelers));
+            return new FeedPage(result.Succeeded, result.Result, result.Result?.Cursor, StatusOf(result), result.AtErrorDetail?.Message);
         }
 
         if (_currentFeed.Kind == FeedTabKind.Hashtag && _currentFeed.Tag is { } tag)
         {
-            AtProtoHttpResult<SearchResults> hits = await agent.SearchPosts("#" + tag, searchOrder: "latest", limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
-            return new FeedPage(hits.Succeeded, null, hits.Result?.Cursor, hits.StatusCode, hits.AtErrorDetail?.Message, hits.Result);
+            AtProtoHttpResult<SearchResults> hits = await agent.ReadAsync(a => a.SearchPosts("#" + tag, searchOrder: "latest", limit: PageSize, cursor: cursor, subscribedLabelers: labelers));
+            return new FeedPage(hits.Succeeded, null, hits.Result?.Cursor, StatusOf(hits), hits.AtErrorDetail?.Message, hits.Result);
         }
 
         if (_currentFeed.Uri is not AtUri feedUri)
             return new FeedPage(false, null, null, 0, "That feed has no address.");
 
         AtProtoHttpResult<PagedViewReadOnlyCollection<FeedViewPost>> pageResult = _currentFeed.Kind == FeedTabKind.List
-            ? await agent.GetListFeed(feedUri, limit: PageSize, cursor: cursor, subscribedLabelers: labelers)
-            : await agent.GetFeed(feedUri, limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
+            ? await agent.ReadAsync(a => a.GetListFeed(feedUri, limit: PageSize, cursor: cursor, subscribedLabelers: labelers))
+            : await agent.ReadAsync(a => a.GetFeed(feedUri, limit: PageSize, cursor: cursor, subscribedLabelers: labelers));
 
-        return new FeedPage(pageResult.Succeeded, pageResult.Result, pageResult.Result?.Cursor, pageResult.StatusCode, pageResult.AtErrorDetail?.Message);
+        return new FeedPage(pageResult.Succeeded, pageResult.Result, pageResult.Result?.Cursor, StatusOf(pageResult), pageResult.AtErrorDetail?.Message);
     }
+
+    /// <summary>An app password's expired token is a 400; a page that failed over its token reads as unauthorized either way.</summary>
+    private static System.Net.HttpStatusCode StatusOf<T>(AtProtoHttpResult<T> result) =>
+        result.CredentialRefresh is null ? result.StatusCode : System.Net.HttpStatusCode.Unauthorized;
 
     private static string Describe(System.Net.HttpStatusCode status, string? message) => status switch
     {
-        System.Net.HttpStatusCode.Unauthorized => "Your session expired. Sign in again.",
+        System.Net.HttpStatusCode.Unauthorized => BlueskySessionService.Instance.AuthenticationError,
         System.Net.HttpStatusCode.TooManyRequests => "Bluesky is rate limiting requests. Try again shortly.",
         0 => "Couldn't reach Bluesky. Check your connection.",
         _ => string.IsNullOrEmpty(message) ? "Couldn't load your timeline." : message

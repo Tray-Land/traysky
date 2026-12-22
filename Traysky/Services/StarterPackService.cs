@@ -24,8 +24,8 @@ public static class StarterPackService
         try
         {
             await LabelService.Instance.EnsureLoadedAsync();
-            AtProtoHttpResult<StarterPackView> result = await BlueskySessionService.Instance.Agent.GetStarterPack(
-                new AtUri(atUri), LabelService.Instance.Subscribed, cancellationToken);
+            AtProtoHttpResult<StarterPackView> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetStarterPack(
+                new AtUri(atUri), LabelService.Instance.Subscribed, cancellationToken));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -71,8 +71,8 @@ public static class StarterPackService
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var result = await BlueskySessionService.Instance.Agent.GetStarterPacks(
-                    batch.Select(uri => new AtUri(uri)).ToList(), LabelService.Instance.Subscribed, cancellationToken);
+                var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetStarterPacks(
+                    batch.Select(uri => new AtUri(uri)).ToList(), LabelService.Instance.Subscribed, cancellationToken));
 
                 if (!result.Succeeded || result.Result is null)
                 {

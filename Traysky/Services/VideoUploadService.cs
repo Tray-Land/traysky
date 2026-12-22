@@ -30,7 +30,7 @@ public static class VideoUploadService
     {
         try
         {
-            return await agent.GetUploadLimits(ct);
+            return await agent.ReadAsync(a => a.GetUploadLimits(ct));
         }
         catch (OperationCanceledException)
         {
@@ -104,7 +104,7 @@ public static class VideoUploadService
                 }
 
                 // Ask the server what it has, so a retry only resends what's missing.
-                AtProtoHttpResult<UploadStatus> status = await agent.GetUploadStatus(jobId, ct);
+                AtProtoHttpResult<UploadStatus> status = await agent.ReadAsync(a => a.GetUploadStatus(jobId, ct));
                 if (!status.Succeeded || status.Result is null || status.Result.State != UploadState.Created)
                 {
                     await AbortQuietlyAsync(agent, jobId);

@@ -125,8 +125,8 @@ public sealed partial class NotificationPollService : ObservableObject
 
             if (!await _session.EnsureAuthenticatedAsync().ConfigureAwait(true))
             {
-                // A rejected refresh token has already signed the user out; anything else
-                // means Bluesky could not be reached to refresh, which is offline.
+                // Still signed in means a saved session is waiting for Bluesky to be reachable,
+                // which is offline.
                 if (_session.IsSignedIn)
                 {
                     _consecutiveFailures++;
@@ -136,7 +136,7 @@ public sealed partial class NotificationPollService : ObservableObject
                 return;
             }
 
-            AtProtoHttpResult<int?> result = await _session.Agent.GetNotificationUnreadCount().ConfigureAwait(true);
+            AtProtoHttpResult<int?> result = await _session.Agent.ReadAsync(a => a.GetNotificationUnreadCount()).ConfigureAwait(true);
 
             if (result.Succeeded)
             {
@@ -169,16 +169,17 @@ public sealed partial class NotificationPollService : ObservableObject
                 _rateLimitedUntilUtc = reset ?? DateTimeOffset.UtcNow.AddMinutes(5);
             }
 
-            // Auth failures are the session service's problem; everything else reads as offline.
-            if (result.StatusCode != System.Net.HttpStatusCode.Unauthorized)
+            // Auth failures are the session service's problem; everything else reads as offline,
+            // including an expired token that couldn't be renewed.
+            if (result.StatusCode != System.Net.HttpStatusCode.Unauthorized || result.CredentialRefresh is { Succeeded: false })
                 IsOffline = true;
 
             Rearm();
         }
         catch (AuthenticationRequiredException)
         {
-            // The token expired between the check above and the call; the next poll refreshes it.
-            LogService.Warn("Poll", "Unread count needed a fresh access token; retrying next poll");
+            // The session ended between the check above and the call.
+            LogService.Warn("Poll", "Unread count had no session to use");
             Rearm();
         }
         catch (Exception ex)

@@ -32,7 +32,7 @@ public static class GatesService
             ReplyChoice? reply = null;
             if (includeReplyGate)
             {
-                var threadGate = await agent.GetThreadGate(post, CancellationToken.None);
+                var threadGate = await agent.ReadAsync(a => a.GetThreadGate(post, CancellationToken.None));
                 if (threadGate.Succeeded && threadGate.Result is not null)
                     reply = InteractionGatePolicy.FromRules(FromThreadRules(threadGate.Result.Rules));
                 else if (IsMissing(threadGate.StatusCode))
@@ -45,7 +45,7 @@ public static class GatesService
             }
 
             bool allowQuotes = true;
-            var postGate = await agent.GetPostGate(post, CancellationToken.None);
+            var postGate = await agent.ReadAsync(a => a.GetPostGate(post, CancellationToken.None));
             if (postGate.Succeeded && postGate.Result is not null)
                 allowQuotes = postGate.Result.Rules?.Any(r => r is DisableEmbeddingRule) != true;
             else if (!IsMissing(postGate.StatusCode))
@@ -86,7 +86,7 @@ public static class GatesService
         try
         {
             AtUri post = new(postUri);
-            var current = await BlueskySessionService.Instance.Agent.GetThreadGate(post, CancellationToken.None);
+            var current = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetThreadGate(post, CancellationToken.None));
             ThreadGate? existing = current.Succeeded ? current.Result : null;
             if (existing is null && !IsMissing(current.StatusCode))
             {
@@ -112,7 +112,7 @@ public static class GatesService
         try
         {
             AtUri post = new(postUri);
-            var current = await BlueskySessionService.Instance.Agent.GetPostGate(post, CancellationToken.None);
+            var current = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetPostGate(post, CancellationToken.None));
             PostGate? existing = current.Succeeded ? current.Result : null;
             if (existing is null && !IsMissing(current.StatusCode))
             {
@@ -144,7 +144,7 @@ public static class GatesService
             var agent = BlueskySessionService.Instance.Agent;
             AtUri post = new(quotedPostUri);
 
-            var current = await agent.GetPostGate(post, CancellationToken.None);
+            var current = await agent.ReadAsync(a => a.GetPostGate(post, CancellationToken.None));
             PostGate? existing = current.Succeeded ? current.Result : null;
             if (existing is null && !IsMissing(current.StatusCode))
             {

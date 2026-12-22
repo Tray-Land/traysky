@@ -807,7 +807,7 @@ public sealed partial class ComposeViewModel : ObservableObject
             await Task.Delay(150);
 
             AtProtoHttpResult<PagedViewReadOnlyCollection<ProfileViewBasic>> result =
-                await BlueskySessionService.Instance.Agent.SearchActorsTypeahead(trimmed, limit: 8);
+                await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchActorsTypeahead(trimmed, limit: 8));
 
             if (!result.Succeeded || result.Result is null)
                 return [];
@@ -1462,7 +1462,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         {
             await LabelService.Instance.EnsureLoadedAsync();
             AtProtoHttpResult<IReadOnlyCollection<PostView>> posts =
-                await BlueskySessionService.Instance.Agent.GetPosts(new[] { uri }, LabelService.Instance.Subscribed);
+                await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetPosts(new[] { uri }, LabelService.Instance.Subscribed));
 
             PostView? post = posts.Succeeded ? posts.Result?.FirstOrDefault() : null;
             return post is null ? null : FeedMapper.ToPostItem(post);

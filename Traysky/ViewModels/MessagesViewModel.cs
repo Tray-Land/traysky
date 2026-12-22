@@ -89,13 +89,13 @@ public sealed partial class MessagesViewModel : DialogViewModel
     {
         if (Mode == ChatListMode.Requests)
         {
-            var requests = await session.Agent.ListConversationRequests(PageSize, cursor);
+            var requests = await session.Agent.ReadAsync(a => a.ListConversationRequests(PageSize, cursor));
             return requests.Succeeded && requests.Result is { } r
                 ? new Page(true, requests.StatusCode, requests.AtErrorDetail, r.OfType<ConversationView>().ToList(), r.Cursor)
                 : new Page(false, requests.StatusCode, requests.AtErrorDetail, [], null);
         }
 
-        var all = await session.Agent.ListConversations(limit: PageSize, cursor: cursor);
+        var all = await session.Agent.ReadAsync(a => a.ListConversations(limit: PageSize, cursor: cursor));
         return all.Succeeded && all.Result is { } c
             ? new Page(true, all.StatusCode, all.AtErrorDetail, c.ToList(), c.Cursor)
             : new Page(false, all.StatusCode, all.AtErrorDetail, [], null);
@@ -163,7 +163,8 @@ public sealed partial class MessagesViewModel : DialogViewModel
             {
                 Error = result.Status switch
                 {
-                    System.Net.HttpStatusCode.Unauthorized => "Your session expired. Sign in again.",
+                    _ when result.Detail?.CredentialRefresh is not null => session.AuthenticationError,
+                    System.Net.HttpStatusCode.Unauthorized => session.AuthenticationError,
                     0 => "Couldn't reach Bluesky. Check your connection.",
                     _ => "Couldn't load your messages."
                 };

@@ -59,7 +59,7 @@ public sealed class FeedsService
         try
         {
             BlueskyAgent agent = BlueskySessionService.Instance.Agent;
-            AtProtoHttpResult<Preferences> result = await agent.GetPreferences(includeBlueskyModerationLabeler: false);
+            AtProtoHttpResult<Preferences> result = await agent.ReadAsync(a => a.GetPreferences(includeBlueskyModerationLabeler: false));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -158,7 +158,7 @@ public sealed class FeedsService
 
         try
         {
-            AtProtoHttpResult<IReadOnlyCollection<GeneratorView>> result = await agent.GetFeedGenerators(uris);
+            AtProtoHttpResult<IReadOnlyCollection<GeneratorView>> result = await agent.ReadAsync(a => a.GetFeedGenerators(uris));
             if (result.Succeeded && result.Result is not null)
             {
                 foreach (GeneratorView view in result.Result)
@@ -180,7 +180,7 @@ public sealed class FeedsService
         {
             try
             {
-                AtProtoHttpResult<ListViewWithItems> result = await agent.GetList(uri, limit: 1);
+                AtProtoHttpResult<ListViewWithItems> result = await agent.ReadAsync(a => a.GetList(uri, limit: 1));
                 if (result.Succeeded && result.Result is not null)
                     map[uri.ToString()] = result.Result.List;
             }

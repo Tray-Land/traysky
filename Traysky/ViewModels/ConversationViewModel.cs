@@ -93,7 +93,7 @@ public sealed partial class ConversationViewModel : DialogViewModel
                 return;
             }
 
-            AtProtoHttpResult<ChatMessages> result = await session.Agent.GetMessages(conversation.Id, limit: PageSize);
+            AtProtoHttpResult<ChatMessages> result = await session.Agent.ReadAsync(a => a.GetMessages(conversation.Id, limit: PageSize));
             if (!result.Succeeded || result.Result is null)
             {
                 Error = result.StatusCode == 0 ? "Couldn't reach Bluesky. Check your connection." : "Couldn't load this conversation.";
@@ -130,7 +130,7 @@ public sealed partial class ConversationViewModel : DialogViewModel
         IsLoadingOlder = true;
         try
         {
-            AtProtoHttpResult<ChatMessages> result = await BlueskySessionService.Instance.Agent.GetMessages(Conversation.Id, limit: PageSize, cursor: _olderCursor);
+            AtProtoHttpResult<ChatMessages> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetMessages(Conversation.Id, limit: PageSize, cursor: _olderCursor));
             if (!result.Succeeded || result.Result is null)
                 return;
 
@@ -266,7 +266,7 @@ public sealed partial class ConversationViewModel : DialogViewModel
     /// <summary>Reads the latest page of messages: anything new is added, and reactions on known ones can be refreshed.</summary>
     private async Task PollMessagesAsync(bool refreshReactions)
     {
-        AtProtoHttpResult<ChatMessages> result = await BlueskySessionService.Instance.Agent.GetMessages(Conversation!.Id, limit: PollSize);
+        AtProtoHttpResult<ChatMessages> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetMessages(Conversation!.Id, limit: PollSize));
         if (!result.Succeeded || result.Result is null)
             return;
 
@@ -483,7 +483,7 @@ public sealed partial class ConversationViewModel : DialogViewModel
                     return;
                 }
 
-                AtProtoHttpResult<MessageView> result = await BlueskySessionService.Instance.Agent.SendMessage(Conversation.Id, text, extractFacets: true);
+                AtProtoHttpResult<MessageView> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.SendMessage(Conversation.Id, text, extractFacets: true));
                 if (!result.Succeeded || result.Result is null)
                 {
                     Error = result.StatusCode == 0
@@ -559,12 +559,12 @@ public sealed partial class ConversationViewModel : DialogViewModel
             AtErrorDetail? detail;
             if (remove)
             {
-                var result = await session.Agent.RemoveReaction(Conversation.Id, message.Id, emoji);
+                var result = await session.Agent.WriteAsync(a => a.RemoveReaction(Conversation.Id, message.Id, emoji));
                 (succeeded, status, detail) = (result.Succeeded, result.StatusCode, result.AtErrorDetail);
             }
             else
             {
-                var result = await session.Agent.AddReaction(Conversation.Id, message.Id, emoji);
+                var result = await session.Agent.WriteAsync(a => a.AddReaction(Conversation.Id, message.Id, emoji));
                 (succeeded, status, detail) = (result.Succeeded, result.StatusCode, result.AtErrorDetail);
             }
 

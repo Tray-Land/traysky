@@ -33,7 +33,7 @@ public static class ProfileEditService
 
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetProfile(new Did(did));
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetProfile(new Did(did)));
             if (result.Succeeded && result.Result is { } p)
                 return new OwnProfile(p.DisplayName ?? string.Empty, p.Description ?? string.Empty, p.Avatar, p.Banner);
 
@@ -72,7 +72,7 @@ public static class ProfileEditService
         {
             var agent = BlueskySessionService.Instance.Agent;
 
-            var current = await agent.GetProfileRecord(CancellationToken.None);
+            var current = await agent.ReadAsync(a => a.GetProfileRecord(CancellationToken.None));
             if (!current.Succeeded || current.Result is null)
             {
                 LogService.Warn("ProfileEdit", $"GetProfileRecord failed: {(int)current.StatusCode} {current.AtErrorDetail?.Error}");
@@ -122,7 +122,7 @@ public static class ProfileEditService
                 return true;
 
             case ProfileImageChange.Replace when upload is not null:
-                var uploaded = await agent.UploadBlob(upload.Bytes, upload.MimeType);
+                var uploaded = await agent.ReadAsync(a => a.UploadBlob(upload.Bytes, upload.MimeType));
                 if (!uploaded.Succeeded || uploaded.Result is null)
                 {
                     LogService.Warn("ProfileEdit", $"UploadBlob ({what}) failed: {(int)uploaded.StatusCode} {uploaded.AtErrorDetail?.Error}");

@@ -181,11 +181,11 @@ public sealed partial class StarterPackViewModel : ObservableObject
         try
         {
             await LabelService.Instance.EnsureLoadedAsync();
-            AtProtoHttpResult<ListViewWithItems> result = await BlueskySessionService.Instance.Agent.GetList(
+            AtProtoHttpResult<ListViewWithItems> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetList(
                 new AtUri(_args.ListUri),
                 limit: PageSize,
                 cursor: reset ? null : _cursor,
-                subscribedLabelers: LabelService.Instance.Subscribed);
+                subscribedLabelers: LabelService.Instance.Subscribed));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -279,7 +279,7 @@ public sealed partial class StarterPackViewModel : ObservableObject
                     FollowProgress = StarterPackPolicy.ProgressText(followed + failed, total);
 
                     // Not cancellable mid-request: a follow that was sent is counted and kept.
-                    AtProtoHttpResult<CreateRecordResult> result = await BlueskySessionService.Instance.Agent.Follow(new Did(did));
+                    AtProtoHttpResult<CreateRecordResult> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.Follow(new Did(did)));
                     if (result.Succeeded)
                     {
                         followed++;

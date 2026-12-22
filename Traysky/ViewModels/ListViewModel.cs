@@ -162,11 +162,11 @@ public sealed partial class ListViewModel : DialogViewModel
         try
         {
             await LabelService.Instance.EnsureLoadedAsync();
-            var result = await BlueskySessionService.Instance.Agent.GetList(
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetList(
                 new AtUri(_list.Uri),
                 limit: PageSize,
                 cursor: reset ? null : _cursor,
-                subscribedLabelers: LabelService.Instance.Subscribed);
+                subscribedLabelers: LabelService.Instance.Subscribed));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -413,11 +413,11 @@ public sealed partial class ListViewModel : DialogViewModel
         try
         {
             await Task.Delay(250, cts.Token);
-            var result = await BlueskySessionService.Instance.Agent.SearchActorsTypeahead(
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchActorsTypeahead(
                 query,
                 limit: 6,
                 subscribedLabelers: LabelService.Instance.Subscribed,
-                cancellationToken: cts.Token);
+                cancellationToken: cts.Token));
 
             if (cts.IsCancellationRequested || !result.Succeeded || result.Result is null)
                 return;

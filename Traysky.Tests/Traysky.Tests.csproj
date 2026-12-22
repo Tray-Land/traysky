@@ -54,6 +54,7 @@
     <Compile Include="..\Traysky\Services\OAuthCallbackPolicy.cs" Link="Services\OAuthCallbackPolicy.cs" />
     <Compile Include="..\Traysky\Services\SessionRefreshPolicy.cs" Link="Services\SessionRefreshPolicy.cs" />
     <Compile Include="..\Traysky\Services\SessionNotSavedException.cs" Link="Services\SessionNotSavedException.cs" />
+    <Compile Include="..\Traysky\Services\RequestReplayPolicy.cs" Link="Services\RequestReplayPolicy.cs" />
     <Compile Include="..\Traysky\Services\ShareTargetPolicy.cs" Link="Services\ShareTargetPolicy.cs" />
     <Compile Include="..\Traysky\Services\DeepLinkPolicy.cs" Link="Services\DeepLinkPolicy.cs" />
     <Compile Include="..\Traysky\Services\ExternalMediaPolicy.cs" Link="Services\ExternalMediaPolicy.cs" />

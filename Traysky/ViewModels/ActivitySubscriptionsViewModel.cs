@@ -70,7 +70,7 @@ public sealed partial class ActivitySubscriptionsViewModel : ObservableObject
 
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.ListActivitySubscriptions(limit: PageSize, cursor: reset ? null : _cursor);
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.ListActivitySubscriptions(limit: PageSize, cursor: reset ? null : _cursor));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Activity", $"List failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");

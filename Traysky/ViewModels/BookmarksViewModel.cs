@@ -80,10 +80,10 @@ public sealed partial class BookmarksViewModel : ObservableObject
         try
         {
             await LabelService.Instance.EnsureLoadedAsync();
-            var result = await BlueskySessionService.Instance.Agent.GetBookmarks(
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetBookmarks(
                 limit: PageSize,
                 cursor: reset ? null : _cursor,
-                subscribedLabelers: LabelService.Instance.Subscribed);
+                subscribedLabelers: LabelService.Instance.Subscribed));
 
             if (!result.Succeeded || result.Result is null)
             {

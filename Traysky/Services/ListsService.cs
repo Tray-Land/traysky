@@ -64,7 +64,7 @@ public static class ListsService
         try
         {
             var agent = BlueskySessionService.Instance.Agent;
-            var current = await agent.GetListRecord(new AtUri(listUri), System.Threading.CancellationToken.None);
+            var current = await agent.ReadAsync(a => a.GetListRecord(new AtUri(listUri), System.Threading.CancellationToken.None));
             if (!current.Succeeded || current.Result is null)
             {
                 LogService.Warn("Lists", $"GetListRecord failed: {(int)current.StatusCode} {current.AtErrorDetail?.Error}");
@@ -231,8 +231,8 @@ public static class ListsService
             await LabelService.Instance.EnsureLoadedAsync();
             var agent = BlueskySessionService.Instance.Agent;
             var result = blocks
-                ? await agent.GetListBlocks(limit, cursor, LabelService.Instance.Subscribed)
-                : await agent.GetListMutes(limit, cursor, LabelService.Instance.Subscribed);
+                ? await agent.ReadAsync(a => a.GetListBlocks(limit, cursor, LabelService.Instance.Subscribed))
+                : await agent.ReadAsync(a => a.GetListMutes(limit, cursor, LabelService.Instance.Subscribed));
 
             if (result.Succeeded && result.Result is not null)
                 return new ManagedListsPage(result.StatusCode, result.Result.Select(FeedMapper.ToListItem).ToList(), result.Result.Cursor);
@@ -260,7 +260,7 @@ public static class ListsService
             string? cursor = null;
             do
             {
-                var result = await BlueskySessionService.Instance.Agent.GetLists(new Did(did), limit: 100, cursor: cursor, subscribedLabelers: LabelService.Instance.Subscribed);
+                var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetLists(new Did(did), limit: 100, cursor: cursor, subscribedLabelers: LabelService.Instance.Subscribed));
                 if (!result.Succeeded || result.Result is null)
                 {
                     LogService.Warn("Lists", $"GetLists failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -295,7 +295,7 @@ public static class ListsService
             string? cursor = null;
             do
             {
-                var result = await BlueskySessionService.Instance.Agent.GetListsWithMembership(new Did(did), limit: 100, cursor: cursor);
+                var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetListsWithMembership(new Did(did), limit: 100, cursor: cursor));
                 if (!result.Succeeded || result.Result is null)
                 {
                     LogService.Warn("Lists", $"GetListsWithMembership failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");

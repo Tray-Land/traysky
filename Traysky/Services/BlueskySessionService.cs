@@ -771,7 +771,7 @@ public sealed partial class BlueskySessionService : ObservableObject
             if (_agent.Did is not { } did)
                 return;
 
-            AtProtoHttpResult<ProfileViewDetailed> profile = await _agent.GetProfile(did, cancellationToken: cancellationToken).ConfigureAwait(false);
+            AtProtoHttpResult<ProfileViewDetailed> profile = await _agent.ReadAsync(a => a.GetProfile(did, cancellationToken: cancellationToken)).ConfigureAwait(false);
             if (!profile.Succeeded || profile.Result is null)
                 return;
 

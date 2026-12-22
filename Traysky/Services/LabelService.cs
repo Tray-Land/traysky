@@ -100,7 +100,7 @@ public sealed class LabelService
         {
             BlueskyAgent agent = BlueskySessionService.Instance.Agent;
 
-            AtProtoHttpResult<Preferences> prefs = await agent.GetPreferences(includeBlueskyModerationLabeler: true);
+            AtProtoHttpResult<Preferences> prefs = await agent.ReadAsync(a => a.GetPreferences(includeBlueskyModerationLabeler: true));
             if (!prefs.Succeeded || prefs.Result is null)
             {
                 LogService.Warn("Labels", $"GetPreferences failed: {(int)prefs.StatusCode}");
@@ -122,7 +122,7 @@ public sealed class LabelService
 
             if (subscribed.Count > 0)
             {
-                AtProtoHttpResult<ICollection<LabelerView>> services = await agent.GetLabelerServices(subscribed, getDetailedViews: true);
+                AtProtoHttpResult<ICollection<LabelerView>> services = await agent.ReadAsync(a => a.GetLabelerServices(subscribed, getDetailedViews: true));
                 if (services.Succeeded && services.Result is not null)
                 {
                     foreach (LabelerView view in services.Result)

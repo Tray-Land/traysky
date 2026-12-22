@@ -152,7 +152,7 @@ public static class SavedFeedsService
     {
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetPreferences(includeBlueskyModerationLabeler: false);
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetPreferences(includeBlueskyModerationLabeler: false));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Feeds", $"GetPreferences failed: {(int)result.StatusCode}");

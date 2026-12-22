@@ -41,3 +41,37 @@ public class SessionRefreshTests
         Assert.IsFalse(SessionRefreshPolicy.IsTokenRejected(null, "invalid_grant"));
     }
 }
+
+[TestClass]
+public class RequestReplayTests
+{
+    [TestMethod]
+    public void AReadIsRepeatedOnlyAfterTheSessionWasRenewed()
+    {
+        Assert.IsTrue(RequestReplayPolicy.CanReplayRead(succeeded: false, sessionRenewed: true));
+        Assert.IsFalse(RequestReplayPolicy.CanReplayRead(succeeded: false, sessionRenewed: false));
+        Assert.IsFalse(RequestReplayPolicy.CanReplayRead(succeeded: true, sessionRenewed: true));
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.BadRequest)]
+    [DataRow(HttpStatusCode.Unauthorized)]
+    public void AWriteIsRepeatedWhenItsTokenHadExpired(HttpStatusCode status)
+    {
+        Assert.IsTrue(RequestReplayPolicy.CanReplayWrite(false, true, status, "ExpiredToken"));
+        Assert.IsFalse(RequestReplayPolicy.CanReplayWrite(false, false, status, "ExpiredToken"), "nothing was renewed");
+        Assert.IsFalse(RequestReplayPolicy.CanReplayWrite(true, true, status, "ExpiredToken"), "it worked");
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.Unauthorized, "invalid_token")]
+    [DataRow(HttpStatusCode.Unauthorized, "InvalidToken")]
+    [DataRow(HttpStatusCode.Unauthorized, null)]
+    [DataRow(HttpStatusCode.InternalServerError, "ExpiredToken")]
+    [DataRow(HttpStatusCode.RequestTimeout, "ExpiredToken")]
+    [DataRow((HttpStatusCode)0, null)]
+    public void AWriteThatMayHaveBeenAppliedIsNeverRepeated(HttpStatusCode status, string? error)
+    {
+        Assert.IsFalse(RequestReplayPolicy.CanReplayWrite(false, true, status, error));
+    }
+}

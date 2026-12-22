@@ -166,7 +166,7 @@ public sealed partial class BlockedMutedViewModel : ObservableObject
 
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetBlocks(limit: PageSize, cursor: reset ? null : _blocksCursor);
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetBlocks(limit: PageSize, cursor: reset ? null : _blocksCursor));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("BlockedMuted", $"GetBlocks failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -200,7 +200,7 @@ public sealed partial class BlockedMutedViewModel : ObservableObject
 
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetMutes(limit: PageSize, cursor: reset ? null : _mutesCursor);
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetMutes(limit: PageSize, cursor: reset ? null : _mutesCursor));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("BlockedMuted", $"GetMutes failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");

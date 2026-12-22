@@ -115,8 +115,8 @@ public sealed partial class FollowListViewModel : ObservableObject
             BlueskyAgent agent = BlueskySessionService.Instance.Agent;
             string? cursor = reset ? null : _followersCursor;
             AtProtoHttpResult<Followers> result = KnownOnly
-                ? await agent.GetKnownFollowers(_actor, limit: PageSize, cursor: cursor, subscribedLabelers: LabelService.Instance.Subscribed)
-                : await agent.GetFollowers(_actor, limit: PageSize, cursor: cursor);
+                ? await agent.ReadAsync(a => a.GetKnownFollowers(_actor, limit: PageSize, cursor: cursor, subscribedLabelers: LabelService.Instance.Subscribed))
+                : await agent.ReadAsync(a => a.GetFollowers(_actor, limit: PageSize, cursor: cursor));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -151,10 +151,10 @@ public sealed partial class FollowListViewModel : ObservableObject
 
         try
         {
-            AtProtoHttpResult<Follows> result = await BlueskySessionService.Instance.Agent.GetFollows(
+            AtProtoHttpResult<Follows> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetFollows(
                 _actor,
                 limit: PageSize,
-                cursor: reset ? null : _followsCursor);
+                cursor: reset ? null : _followsCursor));
 
             if (!result.Succeeded || result.Result is null)
             {

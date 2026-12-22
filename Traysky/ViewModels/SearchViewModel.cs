@@ -113,12 +113,12 @@ public sealed partial class SearchViewModel : ObservableObject
     private Task LoadPostsAsync(bool reset) => LoadPageAsync(_posts, reset, "posts", () => PreviewMode.SamplePosts(), async cursor =>
     {
         await LabelService.Instance.EnsureLoadedAsync();
-        var result = await BlueskySessionService.Instance.Agent.SearchPosts(
+        var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchPosts(
             Query,
             searchOrder: LatestPosts ? "latest" : "top",
             limit: PageSize,
             cursor: cursor,
-            subscribedLabelers: LabelService.Instance.Subscribed);
+            subscribedLabelers: LabelService.Instance.Subscribed));
 
         return result.Succeeded && result.Result is not null
             ? new PageResult<PostItem>(true, result.StatusCode, result.Result.Select(post => FeedMapper.ToPostItem(post)).ToList(), result.Result.Cursor)
@@ -128,11 +128,11 @@ public sealed partial class SearchViewModel : ObservableObject
     private Task LoadPeopleAsync(bool reset) => LoadPageAsync(_people, reset, "people", () => PreviewMode.SampleSearchActors(), async cursor =>
     {
         await LabelService.Instance.EnsureLoadedAsync();
-        var result = await BlueskySessionService.Instance.Agent.SearchActors(
+        var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchActors(
             Query,
             limit: PageSize,
             cursor: cursor,
-            subscribedLabelers: LabelService.Instance.Subscribed);
+            subscribedLabelers: LabelService.Instance.Subscribed));
 
         return result.Succeeded && result.Result is not null
             ? new PageResult<ActorItem>(true, result.StatusCode, result.Result.Select(profile => FeedMapper.ToActorItem(profile)).ToList(), result.Result.Cursor)
@@ -141,7 +141,7 @@ public sealed partial class SearchViewModel : ObservableObject
 
     private Task LoadPacksAsync(bool reset) => LoadPageAsync(_packs, reset, "starter packs", () => PreviewMode.SampleStarterPacks(), async cursor =>
     {
-        var result = await BlueskySessionService.Instance.Agent.SearchStarterPacks(Query, limit: PageSize, cursor: cursor);
+        var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchStarterPacks(Query, limit: PageSize, cursor: cursor));
 
         return result.Succeeded && result.Result is not null
             ? new PageResult<StarterPackItem>(true, result.StatusCode, result.Result.Select(pack => FeedMapper.ToStarterPackItem(pack)).ToList(), result.Result.Cursor)
@@ -246,11 +246,11 @@ public sealed partial class SearchViewModel : ObservableObject
         try
         {
             await Task.Delay(TypeaheadDelayMs, cts.Token);
-            var result = await BlueskySessionService.Instance.Agent.SearchActorsTypeahead(
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchActorsTypeahead(
                 normalized,
                 limit: 5,
                 subscribedLabelers: LabelService.Instance.Subscribed,
-                cancellationToken: cts.Token);
+                cancellationToken: cts.Token));
 
             if (cts.IsCancellationRequested || !result.Succeeded || result.Result is null)
                 return;

@@ -82,9 +82,11 @@ public sealed partial class ChatService : ObservableObject
             if (!await session.EnsureAuthenticatedAsync())
                 return;
 
-            AtProtoHttpResult<UnreadConversationCounts> result = await session.Agent.GetUnreadCounts(includeGroupChats: true);
+            AtProtoHttpResult<UnreadConversationCounts> result = await session.Agent.ReadAsync(a => a.GetUnreadCounts(includeGroupChats: true));
 
-            ChatAccess access = ChatAccessPolicy.FromProbe(result.Succeeded && result.Result is not null, (int)result.StatusCode, result.AtErrorDetail?.Error);
+            ChatAccess access = ChatAccessPolicy.FromProbe(
+                result.Succeeded && result.Result is not null, (int)result.StatusCode, result.AtErrorDetail?.Error,
+                tokenTurnedAway: result.CredentialRefresh is not null);
             if (access == ChatAccess.Unknown)
             {
                 // Offline or a server hiccup: keep whatever the last good check said.
@@ -151,12 +153,13 @@ public sealed partial class ChatService : ObservableObject
 
             for (int page = 0; page < MaxLogPages; page++)
             {
-                AtProtoHttpResult<Logs> result = await session.Agent.GetConversationLog(_logCursor);
+                AtProtoHttpResult<Logs> result = await session.Agent.ReadAsync(a => a.GetConversationLog(_logCursor));
                 if (!result.Succeeded || result.Result is null)
                 {
                     LogService.Warn("Chat", $"Chat log failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
                     // A cursor the server no longer accepts would fail forever: start again from now.
-                    if ((int)result.StatusCode is >= 400 and < 500 and not 401 and not 429)
+                    // An expired token is a 400 too, and says nothing about the cursor.
+                    if ((int)result.StatusCode is >= 400 and < 500 and not 401 and not 429 && result.CredentialRefresh is null)
                         Remember(did, null);
                     return entries.Count > 0 ? entries : null;
                 }

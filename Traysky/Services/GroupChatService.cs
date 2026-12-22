@@ -107,7 +107,7 @@ public static class GroupChatService
             if (!await session.EnsureAuthenticatedAsync())
                 return null;
 
-            AtProtoHttpResult<ConversationView> result = await session.Agent.GetConversation(conversationId);
+            AtProtoHttpResult<ConversationView> result = await session.Agent.ReadAsync(a => a.GetConversation(conversationId));
             if (!result.Succeeded || result.Result is not { } view)
             {
                 LogService.Warn("Chat", $"GetConversation failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -144,7 +144,7 @@ public static class GroupChatService
             if (!await session.EnsureAuthenticatedAsync())
                 return null;
 
-            var result = await session.Agent.GetConversationMembers(conversationId, MemberPageSize, cursor);
+            var result = await session.Agent.ReadAsync(a => a.GetConversationMembers(conversationId, MemberPageSize, cursor));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Chat", $"GetConversationMembers failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -205,7 +205,7 @@ public static class GroupChatService
             if (!await session.EnsureAuthenticatedAsync())
                 return null;
 
-            var result = await session.Agent.ListJoinGroupRequests(conversationId, limit: 100);
+            var result = await session.Agent.ReadAsync(a => a.ListJoinGroupRequests(conversationId, limit: 100));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Chat", $"ListJoinGroupRequests failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -256,7 +256,7 @@ public static class GroupChatService
             if (!await session.EnsureAuthenticatedAsync())
                 return null;
 
-            var result = await session.Agent.GetJoinGroupLinkPreviews([code]);
+            var result = await session.Agent.ReadAsync(a => a.GetJoinGroupLinkPreviews([code]));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Chat", $"GetJoinGroupLinkPreviews failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -339,6 +339,11 @@ public static class GroupChatService
                 return "You're signed out. Sign in again.";
 
             (bool ok, HttpStatusCode status, AtErrorDetail? detail) = await call(session.Agent);
+
+            // As AgentRequests.WriteAsync, for a result already taken apart.
+            if (RequestReplayPolicy.CanReplayWrite(ok, detail?.CredentialRefresh is { Succeeded: true }, status, detail?.Error))
+                (ok, status, detail) = await call(session.Agent);
+
             return ok ? null : Failure(what, status, detail, failureText);
         }
         catch (Exception ex)

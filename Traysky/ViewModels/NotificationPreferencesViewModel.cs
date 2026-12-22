@@ -87,7 +87,7 @@ public sealed partial class NotificationPreferencesViewModel : ObservableObject
         IsLoading = true;
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetNotificationPreferences();
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetNotificationPreferences());
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("NotifPrefs", $"Get failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -123,7 +123,7 @@ public sealed partial class NotificationPreferencesViewModel : ObservableObject
 
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetChatNotificationPreferences();
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetChatNotificationPreferences());
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("NotifPrefs", $"Chat get failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");

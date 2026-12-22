@@ -107,10 +107,10 @@ public sealed partial class PostEngagementViewModel : ObservableObject
 
         try
         {
-            AtProtoHttpResult<QuotesCollection> result = await BlueskySessionService.Instance.Agent.GetQuotes(
+            AtProtoHttpResult<QuotesCollection> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetQuotes(
                 _uri,
                 limit: PageSize,
-                cursor: reset ? null : _quotesCursor);
+                cursor: reset ? null : _quotesCursor));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -145,10 +145,10 @@ public sealed partial class PostEngagementViewModel : ObservableObject
 
         try
         {
-            AtProtoHttpResult<LikesCollection> result = await BlueskySessionService.Instance.Agent.GetLikes(
+            AtProtoHttpResult<LikesCollection> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetLikes(
                 _uri,
                 limit: PageSize,
-                cursor: reset ? null : _likesCursor);
+                cursor: reset ? null : _likesCursor));
 
             if (!result.Succeeded || result.Result is null)
             {
@@ -186,10 +186,10 @@ public sealed partial class PostEngagementViewModel : ObservableObject
 
         try
         {
-            AtProtoHttpResult<RepostedBy> result = await BlueskySessionService.Instance.Agent.GetRepostedBy(
+            AtProtoHttpResult<RepostedBy> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetRepostedBy(
                 _uri,
                 limit: PageSize,
-                cursor: reset ? null : _repostsCursor);
+                cursor: reset ? null : _repostsCursor));
 
             if (!result.Succeeded || result.Result is null)
             {

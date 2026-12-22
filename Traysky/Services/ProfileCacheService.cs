@@ -62,10 +62,10 @@ public sealed class ProfileCacheService
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var result = await BlueskySessionService.Instance.Agent.GetProfiles(
+                var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetProfiles(
                     batch.Select(ToIdentifier).ToList(),
                     LabelService.Instance.Subscribed,
-                    cancellationToken);
+                    cancellationToken));
 
                 if (!result.Succeeded || result.Result is null)
                 {

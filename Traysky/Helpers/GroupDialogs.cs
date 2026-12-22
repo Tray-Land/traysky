@@ -327,8 +327,8 @@ public static class GroupDialogs
                 try
                 {
                     await Task.Delay(250, cts.Token);
-                    var result = await BlueskySessionService.Instance.Agent.SearchActorsTypeahead(
-                        query, limit: 6, subscribedLabelers: LabelService.Instance.Subscribed, cancellationToken: cts.Token);
+                    var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.SearchActorsTypeahead(
+                        query, limit: 6, subscribedLabelers: LabelService.Instance.Subscribed, cancellationToken: cts.Token));
                     if (cts.IsCancellationRequested || !result.Succeeded || result.Result is null)
                         return;
 

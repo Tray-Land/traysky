@@ -65,7 +65,8 @@ public static class PostPublisher
         var images = new List<EmbeddedImage>(media.Count);
         foreach (MediaUpload image in media)
         {
-            var upload = await agent.UploadBlob(image.Bytes, image.MimeType, cancellationToken: ct);
+            // Safe to repeat: an uploaded blob nothing refers to is simply dropped by the server.
+            var upload = await agent.ReadAsync(a => a.UploadBlob(image.Bytes, image.MimeType, cancellationToken: ct));
             if (!upload.Succeeded || upload.Result is null)
                 return new MediaResult(null, "Couldn't upload an image. Try again.");
 
@@ -106,7 +107,7 @@ public static class PostPublisher
         for (int attempt = 0; job.State is not (JobState.Completed or JobState.Failed) && !UploadProgressPolicy.IsPollBudgetSpent(attempt); attempt++)
         {
             await Task.Delay(UploadProgressPolicy.PollInterval, ct);
-            AtProtoHttpResult<JobStatus> status = await agent.GetJobStatus(job.JobId, ct);
+            AtProtoHttpResult<JobStatus> status = await agent.ReadAsync(a => a.GetJobStatus(job.JobId, ct));
             if (!status.Succeeded || status.Result is null)
                 return (null, "Couldn't check video processing status.");
 
@@ -134,7 +135,7 @@ public static class PostPublisher
         StrongReference? quote = null)
     {
         PostBuilder builder = await BuildAsync(agent, text, langs, label, media, linkCard, replyTo, quote);
-        return await agent.Post(builder);
+        return await agent.WriteAsync(a => a.Post(builder));
     }
 
     /// <summary>
@@ -164,7 +165,7 @@ public static class PostPublisher
         if (replyTo is not null)
         {
             // Looks up the thread root from the parent. Nothing is written, so a failure is safe to retry.
-            AtProtoHttpResult<ReplyReferences> references = await agent.GetReplyReferences(replyTo);
+            AtProtoHttpResult<ReplyReferences> references = await agent.ReadAsync(a => a.GetReplyReferences(replyTo));
             if (!references.Succeeded || references.Result is null)
                 throw new InvalidOperationException($"Couldn't look up the post being replied to ({references.StatusCode}).");
             builder.ReplyTo(references.Result);

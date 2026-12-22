@@ -34,7 +34,7 @@ public static class PostInteractions
                 if (previousLikeUri is null)
                     return; // nothing to undo server-side; local state was already wrong
 
-                AtProtoHttpResult<DeleteResult> result = await BlueskySessionService.Instance.Agent.DeleteLike(new AtUri(previousLikeUri));
+                AtProtoHttpResult<DeleteResult> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.DeleteLike(new AtUri(previousLikeUri)));
                 if (result.Succeeded)
                 {
                     post.LikeUri = null;
@@ -45,7 +45,7 @@ public static class PostInteractions
             }
             else
             {
-                AtProtoHttpResult<CreateRecordResult> result = await BlueskySessionService.Instance.Agent.Like(post.Reference);
+                AtProtoHttpResult<CreateRecordResult> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.Like(post.Reference));
                 if (result.Succeeded && result.Result is not null)
                 {
                     post.LikeUri = result.Result.Uri.ToString();
@@ -81,7 +81,7 @@ public static class PostInteractions
 
         try
         {
-            AtProtoHttpResult<DeleteResult> result = await BlueskySessionService.Instance.Agent.DeletePost(new AtUri(post.AtUri));
+            AtProtoHttpResult<DeleteResult> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.DeletePost(new AtUri(post.AtUri)));
             if (result.Succeeded)
                 return true;
 
@@ -139,8 +139,8 @@ public static class PostInteractions
         try
         {
             var result = wasBookmarked
-                ? await BlueskySessionService.Instance.Agent.DeleteBookmark(new AtUri(post.AtUri))
-                : await BlueskySessionService.Instance.Agent.CreateBookmark(post.Reference);
+                ? await BlueskySessionService.Instance.Agent.WriteAsync(a => a.DeleteBookmark(new AtUri(post.AtUri)))
+                : await BlueskySessionService.Instance.Agent.WriteAsync(a => a.CreateBookmark(post.Reference));
 
             if (!result.Succeeded)
             {
@@ -181,7 +181,7 @@ public static class PostInteractions
                 if (previousRepostUri is null)
                     return;
 
-                AtProtoHttpResult<DeleteResult> result = await BlueskySessionService.Instance.Agent.DeleteRepost(new AtUri(previousRepostUri));
+                AtProtoHttpResult<DeleteResult> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.DeleteRepost(new AtUri(previousRepostUri)));
                 if (result.Succeeded)
                 {
                     post.RepostUri = null;
@@ -192,7 +192,7 @@ public static class PostInteractions
             }
             else
             {
-                AtProtoHttpResult<CreateRecordResult> result = await BlueskySessionService.Instance.Agent.Repost(post.Reference);
+                AtProtoHttpResult<CreateRecordResult> result = await BlueskySessionService.Instance.Agent.WriteAsync(a => a.Repost(post.Reference));
                 if (result.Succeeded && result.Result is not null)
                 {
                     post.RepostUri = result.Result.Uri.ToString();

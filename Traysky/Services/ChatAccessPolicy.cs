@@ -31,15 +31,17 @@ public static class ChatAccessPolicy
 {
     /// <summary>
     /// Reads a chat.bsky.convo.listConvos result. <paramref name="statusCode"/> is 0 when the
-    /// request never got a response.
+    /// request never got a response. <paramref name="tokenTurnedAway"/> is true when the answer made
+    /// the agent try to renew the session.
     /// </summary>
-    public static ChatAccess FromProbe(bool succeeded, int statusCode, string? error)
+    public static ChatAccess FromProbe(bool succeeded, int statusCode, string? error, bool tokenTurnedAway = false)
     {
         if (succeeded)
             return ChatAccess.Allowed;
 
         // An expired access token isn't a scope problem; the next check after a refresh decides.
-        if (string.Equals(error, "ExpiredToken", System.StringComparison.OrdinalIgnoreCase))
+        // A browser sign-in reports one as a plain 401, which only the renewal attempt gives away.
+        if (tokenTurnedAway || string.Equals(error, "ExpiredToken", System.StringComparison.OrdinalIgnoreCase))
             return ChatAccess.Unknown;
 
         return statusCode switch

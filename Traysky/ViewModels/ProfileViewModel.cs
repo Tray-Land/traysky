@@ -295,12 +295,14 @@ public sealed partial class ProfileViewModel : DialogViewModel
                 : new idunno.AtProto.Handle(didOrHandle);
 
             await LabelService.Instance.EnsureLoadedAsync();
-            AtProtoHttpResult<ProfileViewDetailed> result = await BlueskySessionService.Instance.Agent.GetProfile(actor, LabelService.Instance.Subscribed);
+            AtProtoHttpResult<ProfileViewDetailed> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetProfile(actor, LabelService.Instance.Subscribed));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Profile", $"GetProfile failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
                 Error = result.StatusCode switch
                 {
+                    // An expired token that couldn't be renewed is a 400 too.
+                    _ when result.CredentialRefresh is not null => BlueskySessionService.Instance.AuthenticationError,
                     System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound => "This account could not be found.",
                     0 => "Couldn't reach Bluesky. Check your connection.",
                     _ => "Couldn't load this profile."
@@ -409,7 +411,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
         {
             case ProfileTab.Posts:
             {
-                var feed = await agent.GetAuthorFeed(_did!, limit: PageSize, cursor: cursor, filter: "posts_no_replies", subscribedLabelers: labelers);
+                var feed = await agent.ReadAsync(a => a.GetAuthorFeed(_did!, limit: PageSize, cursor: cursor, filter: "posts_no_replies", subscribedLabelers: labelers));
                 if (!feed.Succeeded || feed.Result is null)
                     return Failed("GetAuthorFeed", feed.StatusCode, feed.AtErrorDetail?.Error);
 
@@ -419,7 +421,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
             case ProfileTab.Likes:
             {
                 // The API takes no actor: it is always the signed-in account's own likes.
-                var feed = await agent.GetActorLikes(limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
+                var feed = await agent.ReadAsync(a => a.GetActorLikes(limit: PageSize, cursor: cursor, subscribedLabelers: labelers));
                 if (!feed.Succeeded || feed.Result is null)
                     return Failed("GetActorLikes", feed.StatusCode, feed.AtErrorDetail?.Error);
 
@@ -428,7 +430,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
             }
             case ProfileTab.Feeds:
             {
-                var feeds = await agent.GetActorFeeds(_did!, limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
+                var feeds = await agent.ReadAsync(a => a.GetActorFeeds(_did!, limit: PageSize, cursor: cursor, subscribedLabelers: labelers));
                 if (!feeds.Succeeded || feeds.Result is null)
                     return Failed("GetActorFeeds", feeds.StatusCode, feeds.AtErrorDetail?.Error);
 
@@ -437,7 +439,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
             }
             case ProfileTab.Lists:
             {
-                var lists = await agent.GetLists(_did!, limit: PageSize, cursor: cursor, subscribedLabelers: labelers);
+                var lists = await agent.ReadAsync(a => a.GetLists(_did!, limit: PageSize, cursor: cursor, subscribedLabelers: labelers));
                 if (!lists.Succeeded || lists.Result is null)
                     return Failed("GetLists", lists.StatusCode, lists.AtErrorDetail?.Error);
 
@@ -447,7 +449,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
             }
             default:
             {
-                var packs = await agent.GetActorStarterPacks(_did!, limit: PageSize, cursor: cursor);
+                var packs = await agent.ReadAsync(a => a.GetActorStarterPacks(_did!, limit: PageSize, cursor: cursor));
                 if (!packs.Succeeded || packs.Result is null)
                     return Failed("GetActorStarterPacks", packs.StatusCode, packs.AtErrorDetail?.Error);
 
@@ -486,7 +488,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
         IsLoadingSimilar = true;
         try
         {
-            var result = await BlueskySessionService.Instance.Agent.GetSuggestedFollowsByActor(_did, LabelService.Instance.Subscribed);
+            var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetSuggestedFollowsByActor(_did, LabelService.Instance.Subscribed));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Profile", $"GetSuggestedFollowsByActor failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -554,7 +556,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
         IsOpeningConversation = true;
         try
         {
-            AtProtoHttpResult<ConversationView> result = await BlueskySessionService.Instance.Agent.GetConversationForMembers([_did]);
+            AtProtoHttpResult<ConversationView> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetConversationForMembers([_did]));
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Profile", $"GetConversationForMembers failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
@@ -594,7 +596,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
             {
                 if (_followUri is null)
                     return;
-                AtProtoHttpResult<DeleteResult> result = await agent.DeleteFollow(new AtUri(_followUri));
+                AtProtoHttpResult<DeleteResult> result = await agent.WriteAsync(a => a.DeleteFollow(new AtUri(_followUri)));
                 if (result.Succeeded)
                 {
                     _followUri = null;
@@ -604,7 +606,7 @@ public sealed partial class ProfileViewModel : DialogViewModel
             }
             else
             {
-                AtProtoHttpResult<CreateRecordResult> result = await agent.Follow(_did);
+                AtProtoHttpResult<CreateRecordResult> result = await agent.WriteAsync(a => a.Follow(_did));
                 if (result.Succeeded && result.Result is not null)
                 {
                     _followUri = result.Result.Uri.ToString();

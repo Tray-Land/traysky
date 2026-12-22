@@ -37,6 +37,8 @@ public class ChatPolicyTests
         Assert.AreEqual(ChatAccess.Unknown, ChatAccessPolicy.FromProbe(false, 500, null));
         Assert.AreEqual(ChatAccess.Unknown, ChatAccessPolicy.FromProbe(false, 502, null));
         Assert.AreEqual(ChatAccess.Unknown, ChatAccessPolicy.FromProbe(false, 400, "ExpiredToken"));
+        // A browser sign-in's expired token is a bare 401; that the agent tried to renew it tells.
+        Assert.AreEqual(ChatAccess.Unknown, ChatAccessPolicy.FromProbe(false, 401, null, tokenTurnedAway: true));
     }
 
     [TestMethod]

@@ -73,7 +73,7 @@ public static class LiveStatusService
         try
         {
             var agent = BlueskySessionService.Instance.Agent;
-            var existing = await agent.GetStatus(CancellationToken.None);
+            var existing = await agent.ReadAsync(a => a.GetStatus(CancellationToken.None));
             if (!existing.Succeeded || existing.Result is null)
             {
                 LogService.Warn("LiveStatus", $"GetStatus failed: {(int)existing.StatusCode} {existing.AtErrorDetail?.Error}");

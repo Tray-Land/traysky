@@ -75,7 +75,7 @@ public sealed class NotificationAnnouncer
     {
         try
         {
-            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ListNotifications(limit: 50);
+            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.ListNotifications(limit: 50));
             if (!result.Succeeded || result.Result is null)
                 return;
 
@@ -108,7 +108,7 @@ public sealed class NotificationAnnouncer
 
         try
         {
-            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ListNotifications(limit: Math.Max(expectedNew, 5));
+            AtProtoHttpResult<NotificationCollection> result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.ListNotifications(limit: Math.Max(expectedNew, 5)));
             if (!result.Succeeded || result.Result is null)
                 return;
 

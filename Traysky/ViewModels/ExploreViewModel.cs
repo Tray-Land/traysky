@@ -47,7 +47,7 @@ public sealed partial class ExploreViewModel : DialogViewModel
 
     public Task LoadTrendsAsync() => _trendsLoaded ? Task.CompletedTask : RunAsync("trends", async () =>
     {
-        var result = await BlueskySessionService.Instance.Agent.GetTrends(limit: 25, subscribedLabelers: LabelService.Instance.Subscribed);
+        var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetTrends(limit: 25, subscribedLabelers: LabelService.Instance.Subscribed));
         if (!result.Succeeded || result.Result is null)
             throw new InvalidOperationException($"GetTrends failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
 
@@ -68,7 +68,7 @@ public sealed partial class ExploreViewModel : DialogViewModel
 
     public Task LoadPeopleAsync() => _peopleLoaded ? Task.CompletedTask : RunAsync("suggested users", async () =>
     {
-        var result = await BlueskySessionService.Instance.Agent.GetSuggestedUsers(limit: 50, subscribedLabelers: LabelService.Instance.Subscribed);
+        var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetSuggestedUsers(limit: 50, subscribedLabelers: LabelService.Instance.Subscribed));
         if (!result.Succeeded || result.Result is null)
             throw new InvalidOperationException($"GetSuggestedUsers failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
 
@@ -80,7 +80,7 @@ public sealed partial class ExploreViewModel : DialogViewModel
 
     public Task LoadFeedsAsync() => _feedsLoaded ? Task.CompletedTask : RunAsync("suggested feeds", async () =>
     {
-        var result = await BlueskySessionService.Instance.Agent.GetSuggestedFeeds(LabelService.Instance.Subscribed);
+        var result = await BlueskySessionService.Instance.Agent.ReadAsync(a => a.GetSuggestedFeeds(LabelService.Instance.Subscribed));
         if (!result.Succeeded || result.Result is null)
             throw new InvalidOperationException($"GetSuggestedFeeds failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
 
