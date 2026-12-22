@@ -242,12 +242,13 @@ public static class SchedulePolicy
     /// <summary>
     /// Whether a post whose create threw <paramref name="exception"/> may have gone up anyway: the request
     /// may have reached Bluesky and the answer was lost (a dropped connection, a timeout). One that never
-    /// left the PC (no DNS, no connection, an expired session caught before sending) is safe to try again.
+    /// left the PC (no DNS, no connection, being signed out) is safe to try again. A session that couldn't
+    /// be saved is thrown after Bluesky answered, and hides what the answer was.
     /// </summary>
     public static bool MayHavePosted(Exception exception) => exception switch
     {
         HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError } => false,
-        HttpRequestException or OperationCanceledException or IOException => true,
+        HttpRequestException or OperationCanceledException or IOException or SessionNotSavedException => true,
         _ => false
     };
 

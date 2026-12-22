@@ -1662,6 +1662,12 @@ public sealed partial class ComposeViewModel : ObservableObject
             LogService.Info("Compose", "Upload cancelled");
             SetPhase(UploadProgressPolicy.Cancel(UploadPhase), isVideo);
         }
+        catch (SessionNotSavedException)
+        {
+            // Bluesky answered, but what it said was lost behind the failed save.
+            LogService.Warn("Compose", "Post outcome unknown: the renewed session couldn't be saved");
+            Error = "Your post may or may not have gone up. Check your profile before posting it again.";
+        }
         catch (Exception ex)
         {
             LogService.Error("Compose", "Post threw", ex);

@@ -308,6 +308,11 @@ public sealed partial class ScheduledPostService : ObservableObject
         if (!await session.EnsureAuthenticatedAsync())
             return (PublishResult.Failed, session.IsSignedIn ? "Couldn't reach Bluesky." : signIn, true);
 
+        // Often the first thing after sleep, with an expired access token. Better found on a read, which
+        // can be repeated, than on the post itself.
+        if (!await session.ConfirmSessionAsync())
+            return (PublishResult.Failed, session.IsSignedIn ? "Couldn't reach Bluesky." : signIn, true);
+
         // Its copy in Bluesky drafts being gone means it was posted or deleted from another app: that cancels it.
         if (thread.SentCount == 0 && thread.BlueskyDraftId is { } mirrorId)
         {
@@ -375,12 +380,12 @@ public sealed partial class ScheduledPostService : ObservableObject
 
             // Creating the record is the one step that must not be replayed blind: with no answer, or
             // a server error, it may be on Bluesky already, and trying again would post it twice.
-            // Anything thrown before the request left (an expired session, no connection) goes to
-            // PublishAsync's catch and is tried again as before.
+            // Anything thrown before the request left (signed out, no connection) goes to PublishAsync's
+            // catch and is tried again as before. WriteAsync repeats it only on proof it wasn't applied.
             AtProtoHttpResult<CreateRecordResult> result;
             try
             {
-                result = await agent.Post(builder);
+                result = await agent.WriteAsync(a => a.Post(builder));
             }
             catch (Exception ex) when (SchedulePolicy.MayHavePosted(ex))
             {
@@ -391,7 +396,11 @@ public sealed partial class ScheduledPostService : ObservableObject
             if (!result.Succeeded || result.Result is null)
             {
                 LogService.Warn("Schedule", $"Scheduled post {i + 1}/{thread.Posts.Count} failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error} {result.AtErrorDetail?.Message}");
-                return SchedulePolicy.MayHavePosted(result.StatusCode)
+
+                // A token turned away with anything but ExpiredToken doesn't prove the post wasn't made.
+                bool unproven = result.CredentialRefresh is not null
+                    && !RequestReplayPolicy.ProvesNotApplied(result.StatusCode, result.AtErrorDetail?.Error);
+                return unproven || SchedulePolicy.MayHavePosted(result.StatusCode)
                     ? (PublishResult.Failed, SchedulePolicy.UnconfirmedText(i, thread.Posts.Count), false)
                     : (PublishResult.Failed, PostPublisher.FailureText(result.StatusCode, result.AtErrorDetail?.Message), true);
             }

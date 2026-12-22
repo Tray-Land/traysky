@@ -578,6 +578,27 @@ public sealed partial class BlueskySessionService : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Asks Bluesky for something small, so an expired access token is found and renewed now. Call it
+    /// before a write nobody is there to try again: a write turned away for its token can't always be
+    /// repeated safely, while this read can. False when Bluesky couldn't be reached or the session renewed.
+    /// </summary>
+    public async Task<bool> ConfirmSessionAsync()
+    {
+        try
+        {
+            AtProtoHttpResult<int?> result = await _agent.ReadAsync(a => a.GetNotificationUnreadCount()).ConfigureAwait(false);
+            if (!result.Succeeded)
+                LogService.Warn("Session", $"Session check failed: {(int)result.StatusCode} {result.AtErrorDetail?.Error}");
+            return result.Succeeded;
+        }
+        catch (Exception ex)
+        {
+            LogService.Warn("Session", $"Session check threw: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Re-reads the signed-in account's name and avatar, after the profile editor changed them.</summary>
     public Task RefreshProfileAsync() => LoadProfileAsync(CancellationToken.None);
 

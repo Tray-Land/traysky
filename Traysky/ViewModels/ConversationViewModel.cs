@@ -512,6 +512,11 @@ public sealed partial class ConversationViewModel : DialogViewModel
             Conversation.LastMessageAt = sent?.SentAt ?? DateTimeOffset.UtcNow;
             MessagesViewModel.Instance.BringToTop(Conversation);
         }
+        catch (SessionNotSavedException)
+        {
+            LogService.Warn("Chat", "SendMessage outcome unknown: the renewed session couldn't be saved");
+            Error = "Your message may or may not have been sent. Check the conversation before sending it again.";
+        }
         catch (Exception ex)
         {
             LogService.Error("Chat", "SendMessage threw", ex);

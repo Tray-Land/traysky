@@ -333,6 +333,7 @@ public class SchedulePolicyTests
         Assert.IsTrue(SchedulePolicy.MayHavePosted(new HttpRequestException("unknown")));
         Assert.IsTrue(SchedulePolicy.MayHavePosted(new TaskCanceledException()), "HttpClient's timeout");
         Assert.IsTrue(SchedulePolicy.MayHavePosted(new IOException()));
+        Assert.IsTrue(SchedulePolicy.MayHavePosted(new SessionNotSavedException()), "thrown after Bluesky answered");
     }
 
     [TestMethod]
@@ -341,7 +342,7 @@ public class SchedulePolicyTests
         Assert.IsFalse(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.")));
         Assert.IsFalse(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.ConnectionError, "refused")));
         Assert.IsFalse(SchedulePolicy.MayHavePosted(new HttpRequestException(HttpRequestError.SecureConnectionError, "TLS")));
-        Assert.IsFalse(SchedulePolicy.MayHavePosted(new InvalidOperationException()), "an expired session is caught before sending");
+        Assert.IsFalse(SchedulePolicy.MayHavePosted(new InvalidOperationException()), "being signed out is caught before sending");
     }
 
     [TestMethod]
