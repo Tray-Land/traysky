@@ -495,9 +495,9 @@ public sealed partial class ShellPage : Page
         if (!BlueskySessionService.Instance.IsSignedIn)
             return;
 
-        // After sleep the access token may have lapsed; renew it once up front rather than
-        // letting every refresh below fail with AuthenticationRequiredException.
-        if (!await BlueskySessionService.Instance.EnsureAuthenticatedAsync())
+        // A saved session that couldn't be refreshed at launch is tried again here. An access token
+        // that lapsed during sleep is not looked for: the first request below finds out and renews it.
+        if (!await BlueskySessionService.Instance.EnsureAuthenticatedAsync(userAsked: true))
             return;
 
         _ = NotificationPollService.Instance.PollNowAsync();

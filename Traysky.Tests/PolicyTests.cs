@@ -381,4 +381,47 @@ public class PersistedSessionTests
         Assert.IsNull(back.DPoPProofKey);
         Assert.AreEqual(session.SavedAtUtc, back.SavedAtUtc);
     }
+
+    [TestMethod]
+    public void KeepsEverythingAnOAuthRefreshNeeds()
+    {
+        PersistedSession session = new()
+        {
+            Service = "https://pds.example/",
+            Did = "did:plc:abc",
+            AuthenticationType = "OAuth",
+            RefreshToken = "opaque",
+            DPoPProofKey = "key",
+            DPoPNonce = "pds-nonce",
+            DPoPNonces = new()
+            {
+                ["https://pds.example"] = "pds-nonce",
+                ["https://auth.example"] = "auth-nonce"
+            },
+            OAuthClientId = "https://client.example/metadata.json",
+            RequestedScope = "atproto transition:generic"
+        };
+
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(session, SessionJsonContext.Default.PersistedSession);
+        PersistedSession back = JsonSerializer.Deserialize(bytes, SessionJsonContext.Default.PersistedSession)!;
+
+        Assert.IsNotNull(back.DPoPNonces);
+        Assert.HasCount(2, back.DPoPNonces);
+        Assert.AreEqual("auth-nonce", back.DPoPNonces["https://auth.example"]);
+        Assert.AreEqual(session.OAuthClientId, back.OAuthClientId);
+        Assert.AreEqual(session.RequestedScope, back.RequestedScope);
+    }
+
+    [TestMethod]
+    public void ReadsASessionSavedBeforeNoncesWereKeptPerServer()
+    {
+        PersistedSession back = JsonSerializer.Deserialize(
+            """{"service":"https://pds.example/","did":"did:plc:abc","authenticationType":"OAuth","refreshToken":"opaque","dPoPProofKey":"key","dPoPNonce":"nonce","savedAtUtc":"2026-09-19T00:00:00+00:00"}""",
+            SessionJsonContext.Default.PersistedSession)!;
+
+        Assert.AreEqual("opaque", back.RefreshToken);
+        Assert.AreEqual("nonce", back.DPoPNonce);
+        Assert.IsNull(back.DPoPNonces);
+        Assert.IsNull(back.OAuthClientId);
+    }
 }

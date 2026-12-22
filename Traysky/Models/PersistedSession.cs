@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace Traysky.Models;
@@ -34,6 +35,17 @@ public sealed class PersistedSession
     public string? DPoPProofKey { get; init; }
 
     public string? DPoPNonce { get; init; }
+
+    /// <summary>
+    /// The newest nonce from each server, by origin: the PDS and the authorization server keep their own.
+    /// Null in sessions saved before this existed, which restore from <see cref="DPoPNonce"/>.
+    /// </summary>
+    public Dictionary<string, string>? DPoPNonces { get; init; }
+
+    /// <summary>The OAuth client id and scope the session was granted under. A refresh has to ask for the same.</summary>
+    public string? OAuthClientId { get; init; }
+
+    public string? RequestedScope { get; init; }
 
     public DateTimeOffset SavedAtUtc { get; init; }
 }
